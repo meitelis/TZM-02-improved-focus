@@ -7,3 +7,8 @@
 !SHA256SUMS
 !requirements.txt
 !analyze.py
+!candidate/
+!candidate/focus_move.c
+!candidate/focus_move.h
+!candidate/test_focus_move.c
+!candidate/README.md

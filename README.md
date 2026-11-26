@@ -4,6 +4,8 @@ This project investigates false autofocus confirmation on the Nikon Z6 II and Z9
 
 **Start with [Findings](FINDINGS.md)** for the motor, feedback, Nikon communications and version evidence. [Validation and recovery](VALIDATION.md) describes how to test the false-confirmation hypotheses on the Z6 II and Z9. [SHA256SUMS](SHA256SUMS) identifies all six original files, including the release notes.
 
+The [candidate movement controller](candidate/README.md) implements and tests a proposed replacement for the stock arrival decision. It runs independently of the vendor image.
+
 ## Reproduce on Windows
 
 From the directory containing this README, use a Python 3.12 environment. The run delivered here used CPython 3.12.14 and Capstone 5.0.6. Installing the disassembler once requires access to the package index. Analysis then runs offline.
