@@ -21,6 +21,19 @@ All addresses below are v1.3.0 processor addresses unless labeled as file offset
 
 The timer callback registered at `0x6064` maintains a modulo-2000 count. In `0x5148`, the code schedules motor service every 100 counts. When the communications flag permits, it schedules position refresh and message submission on different phases of a ten-count cycle. These are flags polled in the main loop, so event spacing alone cannot establish when the body received a fresh sample.
 
+### Which position does a movement command select?
+
+The same movement routine has two distinct behaviors. The choice depends on a stored byte at `0x20000831`. On the dispatch path comparing against `0x7E01` at `0x5912`, byte 4 of the incoming buffer selects the stored value and the next transfer length. Selector 2 stores 16, selector 6 stores 14, selector 3 stores 18, and the remaining case stores 4 (`0x5A58–0x5AAC`). These are internal protocol states. Their relationship to Nikon AF-S, AF-C or face detection is unknown.
+
+| State when the movement routine runs | Target selection |
+|---|---|
+| 16 | Reads incoming bytes 5–6 as a signed position, constrains it to the configured range, then calls the target setter at `0x54A0`. |
+| Other | Reads a separate 16-bit value at `0x20000AC2`, compares its distances from the two limits, and selects the farther limit. A tie selects the upper limit (`0x545A–0x5472`, `0x54A4–0x54A8`). This branch does not read bytes 5–6 as a target. |
+
+The initialized limits are 32 and 1,632 in command units, from flash `0x9F46` and `0x9F44` respectively. With those values, a reference of 832 selects 1,632 on the second path, while 833 selects 32. This is an arithmetic example using the file defaults. Selecting an endpoint could be an intentional focus search. The binary establishes neither the runtime reference value nor that either body uses this path during a false confirmation.
+
+The return path is distinguishable from the target setter. The 42-byte candidate message carries the feedback-derived position divided by four, not a copy of the target. A passive trace of a naturally failing acquisition could distinguish an endpoint search, a correctly commanded move that stopped short, and a position report inconsistent with actual travel. A face-box indication or final image alone cannot identify the protocol branch.
+
 ## Image format and memory
 
 The files are raw little-endian Arm Thumb application images. At file offset zero the exception table begins with an SRAM stack pointer followed by odd handler pointers. Clearing bit zero gives Thumb instruction addresses. The repeated v1.3 handler at `0x6106` branches to itself. The reset routine at `0x6108` copies initialized data, zeros BSS and writes `0x5000` to VTOR at `0xE000ED08`. The startup literals and loops independently establish the base and image boundary. The vendor bootloader is outside all three supplied ranges.
