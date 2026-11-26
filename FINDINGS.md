@@ -34,6 +34,14 @@ The initialized limits are 32 and 1,632 in command units, from flash `0x9F46` an
 
 The return path is distinguishable from the target setter. The 42-byte candidate message carries the feedback-derived position divided by four, not a copy of the target. A passive trace of a naturally failing acquisition could distinguish an endpoint search, a correctly commanded move that stopped short, and a position report inconsistent with actual travel. A face-box indication or final image alone cannot identify the protocol branch.
 
+### Can the Nikon distinguish arrival from an early stop?
+
+**The internal stop flag loses that distinction.** The crossing check returns 1 on arrival. On a move still short of its target, it can return 0 at `0x5CA0`; the counter comparison at `0x5CB6` can nevertheless lead to the same output-disable routine. In both cases `0x8AE2` stores 1 at `0x2000076C`. At the next check, `0x8A0C–0x8A10` reads that byte and returns it immediately when nonzero. Subsequent checks can therefore report completion even if the sampled position is still short. A new target clears the byte at `0x8A64`.
+
+**The traced 42-byte position report carries a different value.** The completion-result store at `0x5D8A` goes to `0x20000748 + 0x24 = 0x2000076C`, the same internal flag. The following store at `0x5D92` copies the scaled feedback position to `0x200002FE`, bytes 2–3 of the outgoing buffer. Its on-disk template at file offset `0x4B00` starts with 0x55, has forty zero bytes and ends with 0xA9. The reviewed send routine updates byte 1 and the final checksum. If the mechanism stops short and the sensor accurately reports that position, the position field can still show the shortfall after the internal flag becomes 1.
+
+A fixed-address scan of the recovered instructions found no direct copy of the internal flag or stop counter into this report. Indirect accesses, other replies and relative message timing remain open. The firmware proves that it can latch a short move as complete internally. It does not establish that the camera receives an “in focus” bit or turns its indicator green because of that latch.
+
 ## Image format and memory
 
 The files are raw little-endian Arm Thumb application images. At file offset zero the exception table begins with an SRAM stack pointer followed by odd handler pointers. Clearing bit zero gives Thumb instruction addresses. The repeated v1.3 handler at `0x6106` branches to itself. The reset routine at `0x6108` copies initialized data, zeros BSS and writes `0x5000` to VTOR at `0xE000ED08`. The startup literals and loops independently establish the base and image boundary. The vendor bootloader is outside all three supplied ranges.
