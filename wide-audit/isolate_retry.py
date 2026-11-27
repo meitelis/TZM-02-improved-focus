@@ -1,0 +1,118 @@
+"""Offline isolation of the transient encoder retry. No flashable image is produced.
+
+Run: python wide-audit/isolate_retry.py STOCK.bin BACKUP/application.bin BACKUP/calibration.bin
+The extended memory is a synthetic emulator fixture, NOT a flash backup.
+"""
+from pathlib import Path
+import random
+import struct
+import sys
+from hashlib import sha256
+
+root = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(root / 'af-audit' / 'history'), str(root / 'protocol-fix')]
+from test_v6_subset import Firmware, RAM, SAMPLE, REFERENCE, PORT, PWM
+from thumb_subset import UC_HOOK_CODE
+import protocol_build as protocol
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+def retry_model(stock, app):
+    assert digest(stock) == 'b00b8d76568493fa68aefe68cb82527e416f9b34f7608dc98ae447c777be3b7e'
+    assert digest(app) == protocol.gate.STOCK_APP_SHA and app[:len(stock)] == stock
+    assert digest(protocol.PAYLOAD) == protocol.PAYLOAD_SHA
+    off = protocol.HOOK - protocol.BASE
+    assert app[off:off+4] == struct.pack('<I', 0x8931)
+    ext = protocol.EXT - protocol.BASE
+    image = bytearray(app.ljust(ext, b'\xff') + protocol.PAYLOAD)
+    image[off:off+4] = struct.pack('<I', protocol.EXT | 1)
+    assert [i for i in range(len(app)) if image[i] != app[i]] == [off, off+1]
+    return bytes(image)
+
+def state(m):
+    return (bytes(m.cpu.mem_read(RAM, 0xe24)),
+            bytes(m.cpu.mem_read(PORT, 0x100)),
+            bytes(m.cpu.mem_read(PWM, 0x100)),
+            m.motor_output(), m.samples, list(m.frames), list(m.saves))
+
+def phase(m, p):
+    m.put(RAM+0x82e, p-1, 2)
+    m.call(0x5148)
+    m.call(0x5cf8)
+    if p % 100 == 0:
+        m.call(0x5c74)
+
+def parity(stock, retry, cal):
+    a, b = [Firmware(x, initial=800, calibration=cal) for x in (stock, retry)]
+    rng = random.Random(217)
+    steps = 0
+    def both(action, label):
+        nonlocal steps
+        for m in (a, b):
+            action(m)
+        assert state(a) == state(b), (steps, label)
+        steps += 1
+    # Cover all observed selector states, repeated commands, changes of direction,
+    # and the actual stock report-gate callback. No claim about wire semantics.
+    for selector in (2, 3, 6, 0, 2):
+        both(lambda m: m.packet(0x7e01, selector=selector), ('selector', selector))
+        for ref in (0, 832, 833, 1632):
+            both(lambda m: m.put(RAM+0xac2, ref, 2), ('reference', ref))
+            for target in (1200, 1200, 800, 400, 804, 800):
+                both(lambda m: m.command(target), ('target', target))
+                pos = rng.choice((128, 400, 800, 804, 1200, 6528))
+                both(lambda m: m.at(pos), ('position', pos))
+                for p in (5, 95, 100):
+                    both(lambda m: phase(m, p), ('phase', p))
+    both(lambda m: m.put(RAM+0x834, 1), 'save-needed')
+    for _ in range(52):
+        both(lambda m: m.packet(0x5101), 'stock parking sequence')
+    assert a.get(RAM+0x82c) == 0
+    both(lambda m: m.call(0x5120), 'stock gate reopen')
+    assert a.get(RAM+0x82c) == 1
+    print('PASS retry-only valid-read parity:', steps, 'state comparisons', flush=True)
+
+def transient(stock, retry, cal):
+    def setup(image, target, reads):
+        m = Firmware(image, initial=800, calibration=cal)
+        m.exact_mode()
+        m.put(REFERENCE, 10000, 2)
+        m.at(800)
+        m.refresh()
+        m.command(target)
+        it = iter(reads)
+        seen = []
+        def feed(cpu, addr, size, data):
+            raw = next(it)
+            seen.append(raw)
+            m.raw = raw << 2
+            m.sensor_index = 15
+        m.cpu.hook_add(UC_HOOK_CODE, feed, begin=0x8d18, end=0x8d18)
+        m.refresh()
+        assert seen == reads
+        return m
+    for target in (400, 1200):
+        a = setup(stock, target, [8190])
+        b = setup(retry, target, [8190, 10800])
+        c = setup(stock, target, [10800])
+        assert a.get(SAMPLE, 4) == 0 and b.get(SAMPLE, 4) == c.get(SAMPLE, 4) == 800
+        assert b.send() == c.send()
+        for m in (b, c):
+            m.put(RAM+0x830, 1)
+            m.call(0x5c74)
+        assert b.motor_output() == c.motor_output()
+        print('PASS retry-only transient correction:', target, 'PWM', b.motor_output(), flush=True)
+    a = setup(stock, 1200, [8190])
+    b = setup(retry, 1200, [8190, 8190])
+    assert a.get(SAMPLE, 4) == b.get(SAMPLE, 4) == 0 and a.send() == b.send()
+    print('PASS retry-only persistent invalid read preserves stock fallback', flush=True)
+
+if __name__ == '__main__':
+    if not __debug__ or len(sys.argv) != 4:
+        raise SystemExit(__doc__)
+    stock, app, cal = [Path(p).read_bytes() for p in sys.argv[1:]]
+    assert len(cal) == 64
+    image = retry_model(stock, app)
+    transient(stock, image, cal)
+    parity(stock, image, cal)
