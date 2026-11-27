@@ -108,6 +108,47 @@ def transient(stock, retry, cal):
     assert a.get(SAMPLE, 4) == b.get(SAMPLE, 4) == 0 and a.send() == b.send()
     print('PASS retry-only persistent invalid read preserves stock fallback', flush=True)
 
+def direction_diagnostics(stock, retry, cal):
+    """Diagnose sign of stock PWM, not physical torque or optical motion."""
+    def trace(image, target, warm, previous=None, clear=False):
+        m = Firmware(image, initial=800, calibration=cal)
+        m.exact_mode()
+        for _ in range(warm):
+            m.tick()
+        if previous is not None:
+            m.command(previous)
+            for _ in range(51):
+                m.tick()
+            m.motor_off()
+            for _ in range(3):
+                m.tick()
+        before = m.get(RAM+0x7a8, 4, signed=True)
+        if clear:
+            m.put(RAM+0x7a8, 0, 4)
+        m.command(target)
+        direction = m.get(RAM+0x764)
+        assert m.get(RAM+0x75c, 2) == target
+        outputs = []
+        for _ in range(6):
+            m.tick()
+            outputs.append(m.motor_output())
+        return before, direction, outputs
+
+    for warm in (0, 3):
+        for target in (400, 1200):
+            a, b = [trace(image, target, warm) for image in (stock, retry)]
+            assert a == b
+            print('DIAG first command', 'warm cycles', warm, 'target', target,
+                  'accumulator/direction/PWM', a, flush=True)
+    for previous, target in ((400, 1200), (1200, 400), (128, 6528), (6528, 128)):
+        a, b = [trace(image, target, 3, previous) for image in (stock, retry)]
+        c = trace(stock, target, 3, previous, clear=True)
+        assert a == b
+        assert all(p*(target-800) < 0 for p in a[2]), a
+        assert all(p*(target-800) > 0 for p in c[2]), c
+        print('PASS stock timeout reversal reproduced', previous, '->', target,
+              'stock', a, 'accumulator zeroed in RAM only', c, flush=True)
+
 if __name__ == '__main__':
     if not __debug__ or len(sys.argv) != 4:
         raise SystemExit(__doc__)
@@ -116,3 +157,4 @@ if __name__ == '__main__':
     image = retry_model(stock, app)
     transient(stock, image, cal)
     parity(stock, image, cal)
+    direction_diagnostics(stock, image, cal)
