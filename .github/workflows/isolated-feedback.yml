@@ -1,0 +1,29 @@
+name: Isolated feedback regression
+on:
+  push:
+    branches: [af-isolated-feedback]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f772d3812546a2c393fb59fd37dacc0cc0597fa9
+          path: private-inputs
+          persist-credentials: false
+          sparse-checkout: specimens
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          set -euo pipefail
+          p=private-inputs/specimens
+          b="$p/TZM02-backup-20261126-165713"
+          python wide-audit/isolate_retry.py "$p/TZM-02-VER-1-3-0.bin" "$b/application.bin" "$b/calibration.bin"
