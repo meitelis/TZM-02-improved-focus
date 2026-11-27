@@ -1,7 +1,7 @@
 name: Isolated feedback regression
 on:
   push:
-    branches: [af-isolated-feedback]
+    branches: [af-isolated-feedback, stock-plus-v2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,3 +28,8 @@ jobs:
           b="$p/TZM02-backup-20261126-165713"
           python wide-audit/isolate_retry.py "$p/TZM-02-VER-1-3-0.bin" "$b/application.bin" "$b/calibration.bin"
           python wide-audit/install_stock_plus.py "$b" "$p/TZM-02-VER-1-3-0.bin" --self-test
+          clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -c wide-audit/idle_start.s -o /tmp/idle.o
+          ld.lld -Ttext=0xf9c0 --entry=idle_start /tmp/idle.o -o /tmp/idle.elf
+          llvm-objcopy -O binary --only-section=.text /tmp/idle.elf /tmp/idle.bin
+          echo '03b6b88a9cafe0bf5da96ade304e6204cdde4386debcfb08f3c6c43da48200ed  /tmp/idle.bin' | sha256sum -c
+          python wide-audit/install_stock_plus_v2.py "$b" "$p/TZM-02-VER-1-3-0.bin" --self-test
