@@ -1,0 +1,60 @@
+name: Reproduce autofocus loop experiments
+on:
+  push:
+    branches: [af-active-retarget-sync]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f772d3812546a2c393fb59fd37dacc0cc0597fa9
+          path: private-inputs
+          sparse-checkout: specimens
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check specimen hashes
+        working-directory: private-inputs/specimens
+        run: sha256sum --check SHA256SUMS
+      - name: Assemble the two offline experiments
+        run: |
+          set -euo pipefail
+          python -m pip install pyelftools==0.32
+          for name in retarget crossing; do
+            clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -c "wide-audit/$name.s" -o "/tmp/$name.o"
+          done
+          python - <<'PY'
+          from elftools.elf.elffile import ELFFile
+          from pathlib import Path
+          for name in ("retarget", "crossing"):
+              with Path("/tmp", name + ".o").open("rb") as f:
+                  elf = ELFFile(f)
+                  assert not any(s.header.sh_type in ("SHT_REL", "SHT_RELA") and s.data_size for s in elf.iter_sections())
+                  Path("/tmp", name + ".bin").write_bytes(elf.get_section_by_name(".text").data())
+          PY
+      - name: Reproduce instruction checks and both rejected experiments
+        run: |
+          set -euo pipefail
+          p=private-inputs/specimens
+          stock="$p/TZM-02-VER-1-3-0.bin"
+          backup="$p/TZM02-backup-20261126-165713"
+          python wide-audit/test_protocol_paths.py "$stock" "$backup/calibration.bin"
+          python wide-audit/install_stock_plus_v2.py "$backup" "$stock" --self-test
+          python -u wide-audit/loop_replay.py "$backup" "$stock" /tmp/retarget.bin /tmp/crossing.bin
+      - name: Replay Z6 II, Z9 and Z8 queues and compare FTZ and Nikkor images
+        run: |
+          set -euo pipefail
+          python -m pip install --only-binary=:all: -r af-audit/requirements.txt
+          p=private-inputs/specimens
+          curl -fsSL --retry 2 'https://raw.githubusercontent.com/simeonpilgrim/nikon-firmware-tools/de8019ee30db7fe7bc61e520da289078ae82dcaa/firmware%20decode/firmware%20decode/Firmware.cs' -o /tmp/Firmware.cs
+          python af-audit/body_queue.py /tmp/Firmware.cs "$p/Z6_2_0170.bin" "$p/Z_9_0533.bin" "$p/Z_8_0312.bin"
+          python af-audit/compare_nikkor_50f14.py "$p/MAFTZ0110.bin" "$p/MLZ50F140101.bin" "$p/TZM-02-VER-1-3-0.bin"
