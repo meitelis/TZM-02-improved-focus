@@ -1,4 +1,23 @@
-# Techart TZM-02 firmware analysis
+# Techart TZM-02 — autofocus improvement firmware
+
+**Primary deliverable: a demonstrably better, installable TZM-02 autofocus firmware derived from the working official v1.3.0.** Reverse engineering, Nikon firmware comparison, emulation and documentation are tools to achieve that deliverable, not substitutes for it.
+
+## Development priorities and release criteria
+
+1. **Optical autofocus accuracy first.** Increase repeatable sharp-focus acquisitions and reduce false green confirmations on Nikon Z6 II and Z9, particularly with shallow-depth-of-field vintage lenses. Encoder agreement alone is not optical focus; the Nikon body makes the optical decision. Preserve genuine camera focus confirmation and the beep when enabled.
+2. **Reliable low-light search recovery.** Prevent the carrier remaining at full extension after failed acquisition; ensure subsequent legitimate camera requests can resume/reverse movement without power-cycling. Do not autonomously move the lens or send unsolicited packets without verified protocol semantics. Bound failed movement and avoid prolonged endpoint loading.
+3. **Smooth, precise positioning.** Use fresh, valid feedback; distinguish movement arrival from timeout or invalid feedback; investigate settling, overshoot, repeatability and stale controller state. Optimize speed only after accuracy and reliability, and preserve factory peak motor torque, PWM driver, PID coefficients and mechanical safety limits unless separately justified by measurements.
+4. **No compatibility regressions.** Preserve AF-S/AF-C, focus confirmation, eye/subject detection when supported by the camera, lens profile and aperture selection, EXIF, IBIS, standby and power behavior, Nikon packet format/timing, bootloader and per-unit calibration. Avoid the v6.7 regression (green indication without actual focus or normal beep).
+
+### Reference firmware and engineering approach
+
+Use the original Techart TZM-02 v1.3.0 (SHA-256 `b00b8d76568493fa68aefe68cb82527e416f9b34f7608dc98ae447c777be3b7e`) as the baseline, not previous experimental images. Analyze the locally supplied Nikon Z6 II v1.70, Z9 v5.33, Z8 v3.12, FTZ v1.10 and native NIKKOR Z 50mm f/1.4 v1.01 images as protocol references. Identify body-side lens-command and drive-feedback state transitions, and compare adapter/native-lens handling of accepted, pending, completed and failed movement where evidence supports those meanings. Nikon hardware is different: do not copy motor coefficients or infer shared command semantics merely from identical product identities or service names.
+
+Keep hypotheses independent and evaluate both intended effects and adverse effects (including repeated commands, stale samples, direction reversals, timeouts, sleep/wake, interrupt timing and invalid feedback). Compare exact machine instructions against stock with reproducible tests; document the limits of mocked peripherals and synthetic trajectories. The [AF feedback audit branch](https://github.com/meitelis/tzm02-analysis/tree/af-feedback-audit-20261127) contains an independent candidate and regression framework. Older experiments are evidence, not approved releases.
+
+### Definition of done
+
+An offline image, decoded firmware or passing emulator suite is not sufficient. A release must have a pinned build, reproducible source and tests, explicit guarded installer and verified rollback to stock with factory calibration preserved. Compare the candidate and stock on the same body, lens, aperture, distance, target and lighting in AF-S and AF-C. Record sharp-focus acquisition rate (from actual images), false-confirmation rate, failed-search recovery without power cycling, acquisition time and adverse behavior. Use repeated trials and report each body's results separately. Proposed release gate: improved accuracy and recovery versus stock, no observed material regression in normal focus/compatibility, and a working stock restore path. Physical validation is required before describing a candidate as proven better; do not claim tests were run without actual logs.
 
 This project investigates false autofocus confirmation on the Nikon Z6 II and Z9 with the Techart TZM-02 adapter. It uses firmware v1.3.0 as the baseline and compares it with v1.1.0 and v1.2.0. The analyzer verifies the six local inputs, opens them only for reading and writes its results to a separate directory.
 
