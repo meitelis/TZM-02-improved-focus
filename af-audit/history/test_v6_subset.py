@@ -32,7 +32,7 @@ class Firmware:
                               (0x42000000, 0x4000), (0x60000000, 0x1000)):
             self.cpu.mem_map(address, size)
         self.cpu.mem_write(v6.BASE, image)
-        self.cpu.mem_write(RAM, image[0x9804 - v6.BASE:])
+        self.cpu.mem_write(RAM, image[0x9804 - v6.BASE:0xA014 - v6.BASE])
         self.cpu.hook_add(UC_HOOK_MEM_READ, self.sensor_bit, begin=PORT + 0x20, end=PORT + 0x20)
         self.cpu.hook_add(UC_HOOK_CODE, self.peripheral_boundary, begin=0x69F8, end=0x69F8)
         for address in (0x6850, 0x68E8, 0x6970):
