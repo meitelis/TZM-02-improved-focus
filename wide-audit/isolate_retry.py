@@ -149,6 +149,75 @@ def direction_diagnostics(stock, retry, cal):
         print('PASS stock timeout reversal reproduced', previous, '->', target,
               'stock', a, 'accumulator zeroed in RAM only', c, flush=True)
 
+def timeout_model(app):
+    """Emulator-only hook at the timeout stop call, not the arrival stop call."""
+    assert digest(app) == protocol.gate.STOCK_APP_SHA
+    hook, ext = 0x5cc2, 0xf980
+    off = hook - protocol.BASE
+    assert app[off:off+4] == bytes.fromhex('0b4b9847')
+    assert app[0x5cc8-protocol.BASE:0x5ccc-protocol.BASE] == bytes.fromhex('094b9847')
+    # BL to a stub that clears the retained output accumulator then tail
+    # branches to the original shutdown routine, keeping the return address.
+    displacement = ext - (hook + 4)
+    assert 0 <= displacement < (1 << 22) and displacement % 2 == 0
+    branch = struct.pack('<HH', 0xf000 | (displacement >> 12),
+                         0xf800 | ((displacement >> 1) & 0x7ff))
+    stub = bytes.fromhex('024b00221a60024b1847c046a8070020958a0000')
+    image = bytearray(app.ljust(ext-protocol.BASE, b'\xff') + stub)
+    image[off:off+4] = branch
+    return bytes(image)
+
+def timeout_isolation(stock, app, cal):
+    model = timeout_model(app)
+    # First check exact equivalence for arrivals, repeated requests and
+    # normal direction reversals that do not reach the timeout.
+    a, b = [Firmware(im, initial=800, calibration=cal) for im in (stock, model)]
+    for m in (a, b):
+        m.exact_mode()
+    for target, positions in ((1200, (800, 900, 1100, 1200)),
+                              (400, (1200, 1000, 600, 400)),
+                              (804, (400, 600, 800, 804)),
+                              (800, (804, 800))):
+        for m in (a, b):
+            m.command(target)
+        assert state(a) == state(b)
+        for pos in positions:
+            for m in (a, b):
+                m.at(pos)
+                m.tick()
+            assert state(a) == state(b), (target, pos)
+    print('PASS timeout-only hook leaves normal arrivals and reversals unchanged', flush=True)
+    for old, new in ((400, 1200), (1200, 400), (128, 6528), (6528, 128)):
+        a, b = [Firmware(im, initial=800, calibration=cal) for im in (stock, model)]
+        for m in (a, b):
+            m.exact_mode()
+            for _ in range(3):
+                m.tick()
+            m.command(old)
+        for i in range(50):
+            for m in (a, b):
+                m.tick()
+            assert state(a) == state(b), ('before deadline', i)
+        for m in (a, b):
+            m.tick()
+            m.motor_off()
+        original = a.get(RAM+0x7a8, 4, signed=True)
+        assert original and b.get(RAM+0x7a8, 4) == 0
+        # Match the exact manually cleared stock state; nothing else changes.
+        a.put(RAM+0x7a8, 0, 4)
+        assert state(a) == state(b)
+        for m in (a, b):
+            for _ in range(3):
+                m.tick()
+            m.command(new)
+        for _ in range(6):
+            for m in (a, b):
+                m.tick()
+            assert state(a) == state(b)
+            assert b.motor_output()*(new-800) > 0
+        print('PASS timeout-only recovery', old, '->', new,
+              'old accumulator', original, 'PWM', b.motor_output(), flush=True)
+
 if __name__ == '__main__':
     if not __debug__ or len(sys.argv) != 4:
         raise SystemExit(__doc__)
@@ -158,3 +227,4 @@ if __name__ == '__main__':
     transient(stock, image, cal)
     parity(stock, image, cal)
     direction_diagnostics(stock, image, cal)
+    timeout_isolation(stock, app, cal)
