@@ -152,10 +152,10 @@ def direction_diagnostics(stock, retry, cal):
 def timeout_model(app):
     """Emulator-only hook at the timeout stop call, not the arrival stop call."""
     assert digest(app) == protocol.gate.STOCK_APP_SHA
-    hook, ext = 0x5cc2, 0xf980
+    hook, ext = 0x5cc8, 0xf980
     off = hook - protocol.BASE
-    assert app[off:off+4] == bytes.fromhex('0b4b9847')
-    assert app[0x5cc8-protocol.BASE:0x5ccc-protocol.BASE] == bytes.fromhex('094b9847')
+    assert app[off:off+4] == bytes.fromhex('094b9847')
+    assert app[0x5cc2-protocol.BASE:0x5cc6-protocol.BASE] == bytes.fromhex('0b4b9847')
     # BL to a stub that clears the retained output accumulator then tail
     # branches to the original shutdown routine, keeping the return address.
     displacement = ext - (hook + 4)
