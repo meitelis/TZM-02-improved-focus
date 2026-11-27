@@ -29,7 +29,23 @@ jobs:
           python wide-audit/isolate_retry.py "$p/TZM-02-VER-1-3-0.bin" "$b/application.bin" "$b/calibration.bin"
           python wide-audit/install_stock_plus.py "$b" "$p/TZM-02-VER-1-3-0.bin" --self-test
           clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -c wide-audit/idle_start.s -o /tmp/idle.o
-          ld.lld -Ttext=0xf9c0 --entry=idle_start /tmp/idle.o -o /tmp/idle.elf
-          llvm-objcopy -O binary --only-section=.text /tmp/idle.elf /tmp/idle.bin
+          python - <<'PY'
+          import struct
+          from pathlib import Path
+          b=Path('/tmp/idle.o').read_bytes()
+          assert b[:6]==b'\x7fELF\x01\x01'
+          shoff=struct.unpack_from('<I',b,32)[0]
+          entsize,count,names=struct.unpack_from('<HHH',b,46)
+          sections=[struct.unpack_from('<10I',b,shoff+i*entsize) for i in range(count)]
+          strings=sections[names]
+          names_data=b[strings[4]:strings[4]+strings[5]]
+          for s in sections:
+              if names_data[s[0]:].split(b'\0',1)[0]==b'.text':
+                  Path('/tmp/idle.bin').write_bytes(b[s[4]:s[4]+s[5]])
+                  break
+          else:
+              raise RuntimeError('No .text section')
+          assert not any(s[1] in (4,9) and s[5] for s in sections), 'Unexpected relocations'
+          PY
           echo '03b6b88a9cafe0bf5da96ade304e6204cdde4386debcfb08f3c6c43da48200ed  /tmp/idle.bin' | sha256sum -c
           python wide-audit/install_stock_plus_v2.py "$b" "$p/TZM-02-VER-1-3-0.bin" --self-test
