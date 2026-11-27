@@ -167,8 +167,9 @@ def timeout_model(app):
     image[off:off+4] = branch
     return bytes(image)
 
-def timeout_isolation(stock, app, cal):
-    model = timeout_model(app)
+def timeout_isolation(stock, app, cal, model=None):
+    if model is None:
+        model = timeout_model(app)
     # First check exact equivalence for arrivals, repeated requests and
     # normal direction reversals that do not reach the timeout.
     a, b = [Firmware(im, initial=800, calibration=cal) for im in (stock, model)]
