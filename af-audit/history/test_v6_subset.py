@@ -28,7 +28,7 @@ SAMPLE, TARGET, REFERENCE = (RAM + offset for offset in (0x754, 0x75C, 0x750))
 class Firmware:
     def __init__(self, image, initial=128, origin=10000, calibration=None):
         self.cpu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
-        for address, size in ((0x4000, 0x7000), (RAM, 0x4000), (0x41004000, 0x1000),
+        for address, size in ((0x4000, 0x10000), (RAM, 0x4000), (0x41004000, 0x1000),
                               (0x42000000, 0x4000), (0x60000000, 0x1000)):
             self.cpu.mem_map(address, size)
         self.cpu.mem_write(v6.BASE, image)
