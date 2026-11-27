@@ -1,5 +1,8 @@
 # AF precision feedback test (experimental, not optical-validated)
 
+> **Release gate failed — do not treat this as an accuracy-improved release.** Independent rerun of the exact 272-byte image from the original upload and hash-matched calibration: all 3,000 conversion cases, 384 ordinary cycles, 48 target-selection comparisons, closed-gate feedback, four timeout reversal and four invalid-sample reversal traces passed. Additional tests reproduce the following blockers: 65 stagnant repeated commands keep age at 1 and PWM +1280; a request for 1200 stops at 1260 and still latches completion after drift to 1300; invalid feedback stops the motor but sets the completion latch despite measured position 800 and target 1200 (stock latch is 0 for this trace); a duplicated fallback request at 6528 again selects 6528. In 20 illustrative motor-plant cases, stock and candidate had identical terminal positions and 12/20 set the internal latch outside an illustrative ±4-count band. The band is not an optical accuracy measurement. These are instruction-model results, not camera behavior or observed green indicators. See [test_af_precision_release_gate.py](test_af_precision_release_gate.py) (expected nonzero result until corrected). No new firmware bytes were changed in this audit.
+
+
 One installable candidate derived from exact stock v1.3.0, not v6.7. 272 changed bytes. SHA256 d5641c9053e9bf38a603894df9396ea3b688e475f43f8d6a71543c40f487f8ca.
 
 - Adapted the Codex audit branch's gated sample and target start routines to Clang assembly. A fresh position sample is taken before an idle closed-gate move and in each active motor service with reporting disabled. Stock target selection preserved, including duplicate commands. No added Nikon packets, no changes to factory speed, PID coefficients, PWM driver, mechanical limits, profile data or camera protocol.
@@ -28,3 +31,6 @@ py test_install_precision.py STOCK.bin BACKUP
 py install_af_precision.py BACKUP STOCK.bin
 ```
 Read-only by default. Add --install and type INSTALL AF PRECISION TEST only to test on hardware after preflight. Use --restore and type RESTORE STOCK for exact candidate rollback. In case of unexpected flash mismatch do not mount on a camera; use the established stock recovery process with verified backup. No Nikon firmware or owner-specific calibration is included in this branch.
+
+## Independent Nikon reference check
+Re-decoded the user's Z6 II, Z9 and Z8 files locally using the published Nikon decoder tables; all 16 internal module CRCs and three package CRCs matched. Disassembled the queue initialization: eight records of 116 bytes on Z6 II, eight of 160 bytes on Z9/Z8. On Z9 a full queue skips adding the incoming record; the Z6 II queue maintenance loop removes selected leading record types 3,5,6,7,8,9,11,13 and requeues the rest. Those are internal queue records, not established on-wire opcodes. FTZ and native Z 50mm f/1.4 independently decoded, FTZ/TZM 69-byte identity match verified, and 254 bytes of FTZ/native-lens startup routine match; none proves a shared AF motor algorithm. No claim that body optical-confirmation or retry command mapping is solved.
