@@ -99,7 +99,7 @@ def self_test(backup, stock_path, prefix, app, known):
         print('PASS',name,'-> stock-plus v1 -> stock; complete flash readback and 8 refusals',flush=True)
     print('PASS combined candidate SHA256:',digest(candidate),flush=True)
 
-def main():
+def main(image_builder=images, tester=self_test, name='stock-plus v1', install_token='INSTALL STOCK PLUS'):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('backup',type=Path)
     p.add_argument('stock',type=Path)
@@ -110,11 +110,11 @@ def main():
     a = p.parse_args()
     if not __debug__:
         p.error('Do not disable assertions')
-    prefix, app, known = images(a.backup,a.stock)
-    original, candidate = known['stock'],known['stock-plus v1']
-    print('Stock-plus v1 SHA256:',digest(candidate),flush=True)
+    prefix, app, known = image_builder(a.backup,a.stock)
+    original, candidate = known['stock'],known[name]
+    print(name+' SHA256:',digest(candidate),flush=True)
     if a.self_test:
-        self_test(a.backup,a.stock,prefix,app,known)
+        tester(a.backup,a.stock,prefix,app,known)
         return
     import usb.util
     dev = r.cold_dock()
@@ -129,7 +129,7 @@ def main():
         if source == target:
             print('Already at requested image; no writes.')
             return
-        token = 'RESTORE STOCK' if a.restore else 'INSTALL STOCK PLUS'
+        token = 'RESTORE STOCK' if a.restore else install_token
         print('Experimental optical performance; retain your original backup.')
         if input('Type '+token+' to program: ') != token:
             print('Cancelled.')
