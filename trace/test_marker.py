@@ -7,8 +7,8 @@ import persistent_endpoint as endpoint
 import persistent_marker as p
 from persistent import v2
 from isolate_retry import Firmware, RAM, state
-from test_v6_subset import SAMPLE,TARGET,ENABLED,PENDING
-from thumb_subset import UC_HOOK_CODE, UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,UC_ARM_REG_PC,UC_ARM_REG_LR
+from test_v6_subset import SAMPLE,TARGET,ENABLED,PENDING,STACK,RETURN
+from thumb_subset import UC_HOOK_CODE, UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3,UC_ARM_REG_PC,UC_ARM_REG_LR,UC_ARM_REG_SP
 
 class Model(Firmware):
     def __init__(self,*args,**kwargs):
@@ -51,7 +51,13 @@ def run(backup,stock):
     def setup():return Model(image,initial=800,calibration=cal)
     def service(m):
         assert m.get(0x8904,4)==p.SERVICE|1
-        m.call(p.SERVICE)
+        # The real 512-byte row-copy path is longer than the ordinary 12k
+        # instruction motor/dispatcher budget; still fail on a finite bound.
+        m.cpu.reg_write(UC_ARM_REG_SP,STACK)
+        m.cpu.reg_write(UC_ARM_REG_LR,RETURN|1)
+        m.cpu.emu_start(p.SERVICE|1,RETURN,count=60000)
+        assert m.cpu.reg_read(UC_ARM_REG_PC)==RETURN
+        assert m.cpu.reg_read(UC_ARM_REG_SP)==STACK
     def read(m):
         return p.decode(bytes(m.cpu.mem_read(p.LOG,768)))
     m=setup();service(m)
