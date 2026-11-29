@@ -1,0 +1,65 @@
+name: Early Arrival firmware qualification
+on:
+  push:
+    branches: [main, nikon-command-trace]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f772d3812546a2c393fb59fd37dacc0cc0597fa9
+          path: private-inputs
+          sparse-checkout: specimens
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check specimen hashes
+        working-directory: private-inputs/specimens
+        run: sha256sum --check SHA256SUMS
+      - name: Test pinned machine code and restore transport
+        run: |
+          set -euo pipefail
+          p=private-inputs/specimens
+          python trace/test_persistent.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin"
+          python trace/test_endpoint.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin"
+          python trace/test_marker.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin"
+          python trace/test_failure.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin"
+          python trace/test_recovery.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin"
+          python trace/test_early_arrival.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin"
+      - name: Install ARM linker and LLVM inspection tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lld llvm
+      - name: Check source builds within reserved flash (compiler-specific bytes may differ)
+        run: |
+          set -euo pipefail
+          clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -Oz -ffreestanding -fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -c trace/persistent.c -o /tmp/persistent.o
+          ld.lld -T trace/persistent.ld /tmp/persistent.o -o /tmp/persistent.elf
+          llvm-objdump -h /tmp/persistent.elf
+          clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -Oz -ffreestanding -fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -c trace/persistent_endpoint.c -o /tmp/endpoint.o
+          ld.lld -T trace/persistent.ld /tmp/endpoint.o -o /tmp/endpoint.elf
+          llvm-objdump -h /tmp/endpoint.elf
+          clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -Oz -ffreestanding -fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -c trace/persistent_marker.c -o /tmp/marker.o
+          ld.lld -T trace/persistent.ld /tmp/marker.o -o /tmp/marker.elf
+          llvm-objdump -h /tmp/marker.elf
+          clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -Oz -ffreestanding -fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -c trace/persistent_failure.c -o /tmp/failure.o
+          ld.lld -T trace/persistent.ld /tmp/failure.o -o /tmp/failure.elf
+          llvm-objdump -h /tmp/failure.elf
+          clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -Oz -ffreestanding -fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -c trace/persistent_recovery.c -o /tmp/recovery.o
+          ld.lld -T trace/persistent_recovery.ld /tmp/recovery.o -o /tmp/recovery.elf
+          llvm-objdump -h /tmp/recovery.elf
+          clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -c trace/early_arrival.s -o /tmp/early-arrival.o
+          ld.lld -Ttext=0xfa10 --entry=early_arrival /tmp/early-arrival.o -o /tmp/early-arrival.elf
+          llvm-objcopy -O binary --only-section=.text /tmp/early-arrival.elf /tmp/early-arrival.bin
+          echo "3d412ddee35f6a88277a25e4761b8a01a8baea782f6840780f17b8edc4afa723  /tmp/early-arrival.bin" | sha256sum --check
