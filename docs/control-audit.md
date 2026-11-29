@@ -19,3 +19,22 @@ The purpose is to establish actual behavior before choosing a controller archite
 The isolated `asm/search_reference.s` experiment changes only the reference used by the stock endpoint decision for a subsequent captured-format request: mode 18, report gate open, opcode 0x1008 and byte 1 == 6, reference zero, both motor flags idle, previous target at calibrated maximum and cached position at/beyond that maximum and <=10000. It runs only in the audit model, not the normal firmware build or installer. All other requests retain the stock reference and reply. This is a counterfactual, not a confirmed Nikon protocol correction. A new request may not arrive, the camera may expect the original endpoint, and the cache may be stale. Do not flash this experiment.
 
 The predictive C model remains a math experiment; it does not establish a need for a separate braking controller. Compare alternatives against the actual incremental controller, using physically measured feedback/drive timing and controlled optical testing. Priority: verified failure handling and Nikon search semantics, then targeted motor control changes. Preserve factory motor power, maximum speed, accurate reporting, AF-S/AF-C, parking, profiles, calibration and rollback.
+
+## Qualification results — 29 November 2026
+
+[CI run 46325870185](https://github.com/meitelis/TZM-02-improved-focus/actions/runs/46325870185) passed at ae674a0f5b4b8ca9218996b279258453727d789c. An earlier audit run failed because of a malformed Python test tuple; that was corrected before the successful run.
+
+| Test | Actual instruction-model outcome |
+| --- | --- |
+| Velocity schedule | Symmetric, including discontinuities at 401 and 601 counts |
+| Incremental PID | Gains 300/150/400, output divisor 200, minimum nonzero magnitude 100, maximum 1280; stored accumulator is not limited by this output clamp |
+| Ordinary active reversal (3 stalled services, then opposite target) | Both directions reversed output correctly on the first following service; no general reversal defect demonstrated |
+| Persistent invalid sample, extension | Position 800 became 0; velocity estimate -800; PWM 212 → 1280; motor remained enabled |
+| Persistent invalid sample, retraction | Position 800 became 0; arrival latch set despite invalid fixture; following service stopped with accumulator 862500 and latch 1 |
+| Stalled single request after 55 services | Pending 0, PWM 0, age 50 |
+| Stalled identical repeated requests after 55 services | Pending 1, PWM 1280, age 1, accumulator 427500 |
+| Mode-18 repeat at reported position 6653 | Baseline target 6528; guarded alternative target 128; both staged reply 55000d00009e |
+
+The endpoint alternative passed nine exclusion cases, parking parity and idle-without-command checks. It is not a hardware-verified Nikon fix. In particular the baseline does select retraction toward 6528 when starting at 6653; the difference is the selected endpoint, not the initial motor direction. The trace did not establish whether the camera actually repeats this request after reaching the endpoint.
+
+Prioritize the demonstrated invalid-sample/timeout defects for isolated corrective experiments rather than assuming predictive braking is required. Invalid raw feedback must not drive the velocity controller or be treated as target crossing. Any revised timeout policy must still allow legitimate AF-C retargeting and bounded movement; the fixed-position fixture does not establish a physical stall threshold. Do not equate modeled PWM with electrical current or prove a physical root cause from these results. The installed Early Arrival image is unchanged.
