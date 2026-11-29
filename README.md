@@ -62,6 +62,8 @@ Confirm with `RESTORE STOCK` and complete the same full readback verification. `
 
 ## Development
 
+[Adaptive AF source-build branch notes](docs/adaptive-af.md). The regular installer continues to use the qualified Early Arrival image.
+
 [Technical notes](docs/engineering.md) · [Firmware builder](firmware.py) · [Tests](tests/test_firmware.py) · [CI](https://github.com/meitelis/TZM-02-improved-focus/actions)
 
 The current image is tested against the original qualified Early Arrival build byte for byte. Optical performance and low-light recovery require continued physical testing.

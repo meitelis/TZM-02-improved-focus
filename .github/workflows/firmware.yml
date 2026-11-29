@@ -1,7 +1,7 @@
 name: Firmware qualification
 on:
   push:
-    branches: [main]
+    branches: [main, adaptive-af]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -48,3 +48,12 @@ jobs:
           ld.lld -Ttext=0xfa10 --entry=early_arrival /tmp/early-arrival.o -o /tmp/early-arrival.elf
           llvm-objcopy -O binary --only-section=.text /tmp/early-arrival.elf /tmp/early-arrival.bin
           echo "3d412ddee35f6a88277a25e4761b8a01a8baea782f6840780f17b8edc4afa723  /tmp/early-arrival.bin" | sha256sum --check
+      - name: Compile C and assembly firmware and replay real instructions
+        run: |
+          p=private-inputs/specimens
+          python tests/test_source.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin" reference
+      - name: Predictive motion model (host and Cortex-M0+ compilation)
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -Isrc src/predictive.c tests/test_predictive.c -o /tmp/test-predictive
+          /tmp/test-predictive
+          clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -Oz -std=c11 -Wall -Wextra -Werror -ffreestanding -c src/predictive.c -o /tmp/predictive.o
