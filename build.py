@@ -24,11 +24,11 @@ PATCHES=(
 def command(*args):
     subprocess.run([str(x) for x in args],check=True)
 
-def compile_patches():
+def compile_patches(patches=PATCHES):
     result={}
     with tempfile.TemporaryDirectory() as temporary:
         temp=Path(temporary)
-        for name,source,start,end in PATCHES:
+        for name,source,start,end in patches:
             obj=temp/(name+".o")
             elf=temp/(name+".elf")
             binary=temp/(name+".bin")

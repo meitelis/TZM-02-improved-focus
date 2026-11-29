@@ -57,3 +57,7 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -Isrc src/predictive.c tests/test_predictive.c -o /tmp/test-predictive
           /tmp/test-predictive
           clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -Oz -std=c11 -Wall -Wextra -Werror -ffreestanding -c src/predictive.c -o /tmp/predictive.o
+      - name: Audit stock control loop and guarded endpoint alternative
+        run: |
+          p=private-inputs/specimens
+          python tests/test_control_audit.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin" reference
