@@ -1,0 +1,66 @@
+"""Experimental persistent logger installer. Default is read-only. Uses existing dock protocol."""
+import argparse
+import json
+from pathlib import Path
+import persistent as p
+from persistent import v2
+r=v2.v1.r
+transport=v2.v1.transport
+
+def detect(dev,base,candidate):
+    live=r.read_range(dev,r.APP,v2.v1.relocated.READ_END)
+    if live==base:return "V2",live
+    if p.matches(live,candidate):return "TRACE",live
+    raise ValueError("unrecognized live image; no writes")
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("backup",type=Path)
+    parser.add_argument("stock",type=Path)
+    g=parser.add_mutually_exclusive_group()
+    g.add_argument("--install",action="store_true")
+    g.add_argument("--restore-v2",action="store_true")
+    g.add_argument("--rearm",action="store_true")
+    g.add_argument("--extract",type=Path)
+    a=parser.parse_args()
+    if not __debug__:parser.error("assertions required")
+    prefix,_,known=v2.images(a.backup,a.stock)
+    base=known[v2.NAME]
+    candidate=p.build(base)
+    import usb.util
+    dev=r.cold_dock()
+    try:
+        kind,live=detect(dev,base,candidate)
+        transport.preflight(dev,prefix,live,known["stock"])
+        print("PASS exact protected prefix and recognized",kind,"image")
+        if a.extract:
+            if kind!="TRACE":raise ValueError("trace firmware is not installed")
+            raw=live[p.LOG-p.APP:p.END-p.APP]
+            with a.extract.open("xb") as f:f.write(raw)
+            rows=p.decode(raw)
+            print(json.dumps(rows,indent=2))
+            return
+        if not (a.install or a.rearm or a.restore_v2):
+            print("Read-only; no writes.");return
+        if a.install and kind!="V2":raise ValueError("use --rearm to clear a previous capture")
+        if a.rearm and kind!="TRACE":raise ValueError("no diagnostic image to rearm")
+        target=base if a.restore_v2 else candidate
+        if target==live:
+            print("Already at requested image");return
+        token="RESTORE STOCK PLUS V2" if a.restore_v2 else "INSTALL EXPERIMENTAL TRACE"
+        print("Experimental diagnostic firmware; retain original backup. Save trigger and flash timing are not hardware validated.")
+        if input("Type "+token+" to program: ")!=token:
+            print("Cancelled.");return
+        transport.preflight(dev,prefix,live,known["stock"])
+        try:transport.program(dev,prefix,target)
+        except BaseException:
+            print("ABORT: disconnect USB immediately; do not retry or mount on camera.")
+            raise
+    finally:usb.util.dispose_resources(dev)
+    dev=r.cold_dock()
+    try:
+        transport.verify(dev,prefix,target)
+        print("PASS full readback",p.digest(target))
+    finally:usb.util.dispose_resources(dev)
+
+if __name__=="__main__":main()
