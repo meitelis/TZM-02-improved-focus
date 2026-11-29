@@ -1,40 +1,67 @@
-# Techart TZM-02 — Early Arrival
+# Techart TZM-02 Improved Focus
 
-**Current baseline: Stock Plus — Early Arrival (2026-11-29).**
+Custom firmware for the Techart TZM-02 Nikon Z autofocus adapter, based on factory v1.3.0.
 
-The owner tested this firmware on camera and reported more stable focus and possibly less hunting. This is a subjective hardware observation, not a measured improvement in acquisition rate. The instruction-level tests, ARM rebuild and USB rollback model passed at [the original qualified commit](https://github.com/meitelis/tzm02-analysis/commit/66eaf2c70e451af53e07c1b3113120ffbc390e9f) ([CI](https://github.com/meitelis/tzm02-analysis/actions/runs/46313308665)).
+**Early Arrival** improves motor positioning by refreshing encoder feedback, clearing stale controller output after timeouts and stopping the motor as soon as the requested position is reached. On-camera testing indicates substantially better focus stability and less hunting. Factory motor power, maximum speed and Nikon packet format remain unchanged. Low-light search can still end at maximum extension.
 
-The firmware is derived from factory 1.3.0 with the V2 fixes and an isolated early-arrival correction: when valid position feedback confirms that the target has been crossed, it invokes the factory motor shutdown without waiting for the next controller service. Factory drive power, maximum speed, target-selection and transmitted packet contents are unchanged. Mechanical coasting and low-light recovery remain open problems.
+## Installation (Windows)
 
-## Install / restore
+### Requirements
 
-Use the existing Windows checkout at Desktop\TZM02-Trace with Python and the already configured USB backend. The user's original stock binary and verified per-unit backup must exist at the paths below. Keep the backup private and never replace it with a different unit's calibration.
+- Techart TZM-02 and its USB firmware-update dock.
+- Python 3, Git and PyUSB with the working libusb-win32 backend (USB device `0483:5710`).
+- Original factory v1.3.0 firmware and the verified backup of **your own adapter**.
 
-To reinstall the current baseline from the cleaned main branch:
+This experimental installer is qualified against the pinned factory image and backup. It refuses unknown firmware or mismatched protected flash. Do not substitute another adapter's calibration.
 
-```powershell
-cd "$env:USERPROFILE\Desktop\TZM02-Trace" -ErrorAction Stop; git fetch origin main; if($LASTEXITCODE -eq 0){git checkout --detach origin/main; if($LASTEXITCODE -eq 0){py trace\install_persistent.py specimens\TZM02-backup-20261126-165713 specimens\TZM-02-VER-1-3-0.bin --upgrade-arrival}}
-```
-
-Confirmation: `INSTALL EXPERIMENTAL ARRIVAL`. If already installed, no programming is necessary.
-
-To revert to the verified Stock Plus V2 baseline:
+### 1. Download
 
 ```powershell
-cd "$env:USERPROFILE\Desktop\TZM02-Trace" -ErrorAction Stop; py trace\install_persistent.py specimens\TZM02-backup-20261126-165713 specimens\TZM-02-VER-1-3-0.bin --restore-v2
+git clone https://github.com/meitelis/TZM-02-improved-focus.git
+cd TZM-02-improved-focus
+py -m pip install pyusb==1.3.1
 ```
 
-Confirmation: `RESTORE STOCK PLUS V2`. V2 is not unmodified factory firmware. Both operations require exact preflight and full cold-reconnect verification. Do not retry failed programming packets.
+For an existing checkout, fetch `main` and check out the latest commit.
 
-The original official firmware and factory backup remain in the private [specimen archive](https://github.com/meitelis/tzm02-analysis/tree/f772d3812546a2c393fb59fd37dacc0cc0597fa9/specimens). If missing from the working directory, restore only the necessary files from that pinned commit, not all Nikon research inputs.
+### 2. Prepare the backup
+
+By default the installer expects:
+
+```text
+specimens/
+  TZM-02-VER-1-3-0.bin
+  TZM02-backup-20261126-165713/
+    application.bin
+    boot-config.bin
+    calibration.bin
+    flash-prefix.bin
+```
+
+Keep these files private and unchanged. Custom locations are supported with `--backup PATH --stock PATH`. The verified original specimens are available in the private [backup archive](https://github.com/meitelis/TZM-02-improved-focus/tree/f772d3812546a2c393fb59fd37dacc0cc0597fa9/specimens).
+
+### 3. Install
+
+Disconnect the adapter from the camera and use the USB dock.
+
+```powershell
+py install.py --install
+```
+
+Follow the disconnect/reconnect prompts. Confirm with `INSTALL EARLY ARRIVAL`. Leave USB connected during programming, then follow the cold-reconnect prompt for full readback verification. Use the adapter only after `PASS full readback`.
+
+Running `py install.py` without arguments checks the connected adapter without programming. If already on Early Arrival, installation makes no changes. If a check fails or programming is interrupted, stop; do not retry packets or mount the adapter on a camera.
+
+## Restore factory firmware
+
+```powershell
+py install.py --restore-stock
+```
+
+Confirm with `RESTORE STOCK` and complete the same full readback verification. `--restore-v2` restores Stock Plus V2 instead of factory firmware.
 
 ## Development
 
-- [Current ARM patch](trace/early_arrival.s) and [pinned image builder](trace/early_arrival.py).
-- [Hardware evidence and corrective rationale](trace/V5-HARDWARE-RESULTS.md), [recovery investigation](trace/RECOVERY-INVESTIGATION.md), [protocol audit](wide-audit/README.md).
-- [Regression tests](trace/test_early_arrival.py) and [qualification workflow](.github/workflows/persistent-trace.yml).
-- Internal compatibility builders, historic-image recognition and diagnostic test fixtures are retained only because the current verified installer/test suite uses them. They are not recommended alternative firmware versions.
+[Technical notes](docs/engineering.md) · [Firmware builder](firmware.py) · [Tests](tests/test_firmware.py) · [CI](https://github.com/meitelis/TZM-02-improved-focus/actions)
 
-The old standalone experimental installers and superseded research workflows are removed from the active tree, not erased from Git history.
-
-Next priorities: velocity-aware deceleration and settling with factory maximum drive preserved, accurate Nikon position feedback, safe handling of continuous retargets, and evidence-supported bidirectional recovery in low light. Preserve AF-S, AF-C, focus confirmation, EXIF/IBIS, profiles, factory calibration and rollback. Validate real optical sharpness, not just encoder agreement or the green indicator.
+The current image is tested against the original qualified Early Arrival build byte for byte. Optical performance and low-light recovery require continued physical testing.

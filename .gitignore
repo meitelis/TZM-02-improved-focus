@@ -1,14 +1,9 @@
-# Share only the research code, input identities and authored reports.
-*
-!.gitignore
-!README.md
-!FINDINGS.md
-!VALIDATION.md
-!SHA256SUMS
-!requirements.txt
-!analyze.py
-!candidate/
-!candidate/focus_move.c
-!candidate/focus_move.h
-!candidate/test_focus_move.c
-!candidate/README.md
+__pycache__/
+*.py[cod]
+.venv/
+specimens/
+private-inputs/
+reference/
+*.bin
+*.elf
+*.o
