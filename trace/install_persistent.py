@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import persistent as p
+import persistent_endpoint as endpoint
 from persistent import v2
 r=v2.v1.r
 transport=v2.v1.transport
@@ -13,12 +14,20 @@ def detect(dev,base,candidate):
     if p.matches(live,candidate):return "TRACE",live
     raise ValueError("unrecognized live image; no writes")
 
+def detect_any(dev,base,legacy,candidate):
+    live=r.read_range(dev,r.APP,v2.v1.relocated.READ_END)
+    if live==base:return "V2",live
+    if p.matches(live,candidate):return "TRACE-ENDPOINT",live
+    if p.matches(live,legacy):return "TRACE",live
+    raise ValueError("unrecognized live image; no writes")
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backup",type=Path)
     parser.add_argument("stock",type=Path)
     g=parser.add_mutually_exclusive_group()
     g.add_argument("--install",action="store_true")
+    g.add_argument("--upgrade-endpoint",action="store_true")
     g.add_argument("--restore-v2",action="store_true")
     g.add_argument("--rearm",action="store_true")
     g.add_argument("--extract",type=Path)
@@ -27,24 +36,25 @@ def main():
     prefix,_,known=v2.images(a.backup,a.stock)
     base=known[v2.NAME]
     candidate=p.build(base)
+    endpoint_image=endpoint.build(base)
     import usb.util
     dev=r.cold_dock()
     try:
-        kind,live=detect(dev,base,candidate)
+        kind,live=detect_any(dev,base,candidate,endpoint_image)
         transport.preflight(dev,prefix,live,known["stock"])
         print("PASS exact protected prefix and recognized",kind,"image")
         if a.extract:
-            if kind!="TRACE":raise ValueError("trace firmware is not installed")
+            if kind=="V2":raise ValueError("trace firmware is not installed")
             raw=live[p.LOG-p.APP:p.END-p.APP]
             with a.extract.open("xb") as f:f.write(raw)
-            rows=p.decode(raw)
+            rows=endpoint.decode(raw) if kind=="TRACE-ENDPOINT" else p.decode(raw)
             print(json.dumps(rows,indent=2))
             return
-        if not (a.install or a.rearm or a.restore_v2):
+        if not (a.install or a.rearm or a.restore_v2 or a.upgrade_endpoint):
             print("Read-only; no writes.");return
         if a.install and kind!="V2":raise ValueError("use --rearm to clear a previous capture")
-        if a.rearm and kind!="TRACE":raise ValueError("no diagnostic image to rearm")
-        target=base if a.restore_v2 else candidate
+        if a.rearm and kind=="V2":raise ValueError("no diagnostic image to rearm")
+        target=base if a.restore_v2 else (endpoint_image if a.upgrade_endpoint or kind=="TRACE-ENDPOINT" else candidate)
         if target==live:
             print("Already at requested image");return
         token="RESTORE STOCK PLUS V2" if a.restore_v2 else "INSTALL EXPERIMENTAL TRACE"
