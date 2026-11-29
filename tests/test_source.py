@@ -16,6 +16,8 @@ def run(backup,stock,reference):
     print("Same binary as installed baseline:",image==known["early-arrival"])
     # The reference suite checks actual instructions, direction, real recovery
     # packets, stale/invalid sample guards, stock replies and USB rollback.
+    # The historical reference contains its own unrelated module named build.
+    sys.modules.pop("build", None)
     sys.path.insert(0,str(reference/"trace"))
     import test_early_arrival as suite
     assert suite.p.build(known["v2"])==known["early-arrival"]
