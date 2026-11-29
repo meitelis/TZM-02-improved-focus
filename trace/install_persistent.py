@@ -6,6 +6,7 @@ import persistent as p
 import persistent_endpoint as endpoint
 import persistent_marker as marker
 import persistent_failure as failure
+import persistent_recovery as recovery
 from persistent import v2
 r=v2.v1.r
 transport=v2.v1.transport
@@ -16,9 +17,10 @@ def detect(dev,base,candidate):
     if p.matches(live,candidate):return "TRACE",live
     raise ValueError("unrecognized live image; no writes")
 
-def detect_any(dev,base,legacy,candidate,marker_image=None,failure_image=None):
+def detect_any(dev,base,legacy,candidate,marker_image=None,failure_image=None,recovery_image=None):
     live=r.read_range(dev,r.APP,v2.v1.relocated.READ_END)
     if live==base:return "V2",live
+    if recovery_image is not None and p.matches(live,recovery_image):return "TRACE-RECOVERY",live
     if failure_image is not None and p.matches(live,failure_image):return "TRACE-FAILURE",live
     if marker_image is not None and p.matches(live,marker_image):return "TRACE-MARKER",live
     if p.matches(live,candidate):return "TRACE-ENDPOINT",live
@@ -34,6 +36,7 @@ def main():
     g.add_argument("--upgrade-endpoint",action="store_true")
     g.add_argument("--upgrade-marker",action="store_true")
     g.add_argument("--upgrade-failure",action="store_true")
+    g.add_argument("--upgrade-recovery",action="store_true")
     g.add_argument("--restore-v2",action="store_true")
     g.add_argument("--rearm",action="store_true")
     g.add_argument("--extract",type=Path)
@@ -45,24 +48,26 @@ def main():
     endpoint_image=endpoint.build(base)
     marker_image=marker.build(base)
     failure_image=failure.build(base)
+    recovery_image=recovery.build(base)
     import usb.util
     dev=r.cold_dock()
     try:
-        kind,live=detect_any(dev,base,candidate,endpoint_image,marker_image,failure_image)
+        kind,live=detect_any(dev,base,candidate,endpoint_image,marker_image,failure_image,recovery_image)
         transport.preflight(dev,prefix,live,known["stock"])
         print("PASS exact protected prefix and recognized",kind,"image")
         if a.extract:
             if kind=="V2":raise ValueError("trace firmware is not installed")
             raw=live[p.LOG-p.APP:p.END-p.APP]
             with a.extract.open("xb") as f:f.write(raw)
-            rows=failure.decode(raw) if kind=="TRACE-FAILURE" else (marker.decode(raw) if kind=="TRACE-MARKER" else (endpoint.decode(raw) if kind=="TRACE-ENDPOINT" else p.decode(raw)))
+            rows={"TRACE-RECOVERY":recovery.decode,"TRACE-FAILURE":failure.decode,"TRACE-MARKER":marker.decode,"TRACE-ENDPOINT":endpoint.decode,"TRACE":p.decode}[kind](raw)
             print(json.dumps(rows,indent=2))
             return
-        if not (a.install or a.rearm or a.restore_v2 or a.upgrade_endpoint or a.upgrade_marker or a.upgrade_failure):
+        if not (a.install or a.rearm or a.restore_v2 or a.upgrade_endpoint or a.upgrade_marker or a.upgrade_failure or a.upgrade_recovery):
             print("Read-only; no writes.");return
         if a.install and kind!="V2":raise ValueError("use --rearm to clear a previous capture")
         if a.rearm and kind=="V2":raise ValueError("no diagnostic image to rearm")
         if a.restore_v2:target=base
+        elif a.upgrade_recovery or (a.rearm and kind=="TRACE-RECOVERY"):target=recovery_image
         elif a.upgrade_failure or (a.rearm and kind=="TRACE-FAILURE"):target=failure_image
         elif a.upgrade_marker or (a.rearm and kind=="TRACE-MARKER"):target=marker_image
         elif a.upgrade_endpoint or (a.rearm and kind=="TRACE-ENDPOINT"):target=endpoint_image
