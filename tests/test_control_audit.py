@@ -165,7 +165,7 @@ def main(backup,stock,reference):
            ("different prior target",18,1,0,6653,5000,0,0,EXTEND),
            ("motor enabled",18,1,0,6653,6528,1,0,EXTEND),
            ("pending",18,1,0,6653,6528,0,1,EXTEND),
-           ("other opcode",18,1,0,6653,6528,0,0,bytes.fromhex("55060c000000004d15ff3f6d")))]
+           ("other opcode",18,1,0,6653,6528,0,0,bytes.fromhex("55060c000000004d15ff3f6d"))]
     for name,mode,gate,ref,pos,target,enabled,pending,packet in cases:
         models=[new(img,800) for img in (baseline,candidate)]
         replies=[tap(x) for x in models]
