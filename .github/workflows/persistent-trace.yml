@@ -1,0 +1,40 @@
+name: Persistent Nikon trace qualification
+on:
+  push:
+    branches: [nikon-command-trace]
+  pull_request:
+    branches: [stock-plus-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f772d3812546a2c393fb59fd37dacc0cc0597fa9
+          path: private-inputs
+          sparse-checkout: specimens
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check specimen hashes
+        working-directory: private-inputs/specimens
+        run: sha256sum --check SHA256SUMS
+      - name: Test pinned machine code and restore transport
+        run: |
+          set -euo pipefail
+          p=private-inputs/specimens
+          python trace/test_persistent.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin"
+      - name: Check source builds within reserved flash (compiler-specific bytes may differ)
+        run: |
+          set -euo pipefail
+          clang --target=arm-none-eabi -mcpu=cortex-m0plus -mthumb -Oz -ffreestanding -fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -c trace/persistent.c -o /tmp/persistent.o
+          ld.lld -T trace/persistent.ld /tmp/persistent.o -o /tmp/persistent.elf
+          llvm-objdump -h /tmp/persistent.elf
