@@ -20,3 +20,12 @@ def inspect(stock):
                   "context",stock[pc-BASE-8:pc-BASE+12].hex(),flush=True)
     for addr,n in ((0x5450,0x76),(0x5e88,0xac),(0x5cf8,0xc8),(0x88a0,0x60)):
         print("RECORDER_CODE",hex(addr),stock[addr-BASE:addr-BASE+n].hex(),flush=True)
+
+    for addr in range(BASE,0x9800,4):
+        if struct.unpack_from("<I",stock,addr-BASE)[0]!=0x5e89:continue
+        refs=[]
+        for pc in range(max(BASE,addr-1024),addr,2):
+            h=struct.unpack_from("<H",stock,pc-BASE)[0]
+            if h&0xf800==0x4800 and ((pc+4)&~3)+(h&255)*4==addr:
+                refs.append((hex(pc),stock[pc-BASE:pc-BASE+12].hex()))
+        print("RECORDER_STAGE_LITERAL",hex(addr),refs,flush=True)
