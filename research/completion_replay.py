@@ -61,3 +61,47 @@ def replay(data,model,callbacks):
                     assert len(seen)==1 # one-shot delivery
                 print("COMPLETION_REPLAY",model,hex(op),hex(result),installed,seen,flush=True)
     print("COMPLETION_REPLAY_PASS",model,"24 cases; actual callback and dispatch; synthetic result/recipient",flush=True)
+
+    # Actual transport-result callback -> actual movement callback ->
+    # actual one-shot dispatch. Model only the four external service
+    # boundaries, not the result classification or event notification.
+    transport,busy,stored,gate,parse,update,fail,unlock=(
+        (0x410a194c,0xa04854600,0xa04854628,0x40d7618c,0x41087544,0x4107ffbc,0x41087410,0x4107663c)
+        if z9 else
+        (0x4109becc,0xa045b6fc8,0xa045b6ff0,0x40d713d4,0x41081af0,0x4107a568,0x410819bc,0x41070d24))
+    for addr in (transport,gate,parse,update,fail,unlock):
+        p=addr&~4095
+        write(p,data[p-BASE:p-BASE+0x1000])
+    # Some service entry points are adjacent to other real functions.
+    # Hook just their entry instruction, never replace shared code.
+    calls=[]
+    gate_result=[0]
+    def boundary(c,a,s,d):
+        name={gate:"gate",parse:"parse",update:"update",fail:"fail",unlock:"unlock"}[a]
+        calls.append((name,c.reg_read(UC_ARM64_REG_X0),c.reg_read(UC_ARM64_REG_X1)))
+        c.reg_write(UC_ARM64_REG_X0,gate_result[0] if a==gate else 0)
+        c.reg_write(UC_ARM64_REG_PC,c.reg_read(UC_ARM64_REG_LR))
+    for addr in (gate,parse,update,fail,unlock):
+        cpu.hook_add(UC_HOOK_CODE,boundary,begin=addr,end=addr)
+    for op,index,cmd in ((0x27e,0x12,39),(0x37e,0x13,40)):
+        for transport_status in (0,1,2,6,0xffffffff):
+            for gate_value in (0,1):
+                gate_result[0]=gate_value
+                put(busy,1,1)
+                put(stored,callbacks[op],8)
+                put(stored+8,cmd);put(stored+16,0)
+                put(slots+index*8,recipient,8)
+                put(state,0xb);put(state+4,0);put(word,0x1234,2)
+                write(payload,struct.pack("<IB3x",transport_status,0x69))
+                seen.clear();calls.clear()
+                call(transport)
+                expected=int(transport_status!=1)
+                assert seen==[(tag|index,expected)],(model,op,transport_status,seen)
+                assert get(busy,1)==0 and get(slots+index*8,8)==0
+                expected_calls=["gate"]+([] if gate_value else ["parse","update"]) if transport_status==1 else ["fail"]
+                assert [c[0] for c in calls]==expected_calls+["unlock"],(model,op,calls)
+                if transport_status==1 and not gate_value:
+                    assert calls[1][1:]==(cmd,0)
+                if transport_status!=1:assert calls[0][1]==cmd
+                print("TRANSPORT_CHAIN",model,hex(op),hex(transport_status),gate_value,expected,[c[0] for c in calls],flush=True)
+    print("TRANSPORT_CHAIN_PASS",model,"20 cases; actual completion chain; external service calls modeled",flush=True)
