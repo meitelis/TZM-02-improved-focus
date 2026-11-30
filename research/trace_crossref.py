@@ -129,6 +129,8 @@ def main(stock,cal,reference):
     print("BASELINE_REPLY",json.dumps(baseline),flush=True)
     from adapter_fields import investigate
     investigate(data,cal.read_bytes(),header)
+    from transport_paths import inspect
+    inspect(data,cal.read_bytes(),header)
 
 
 if __name__=="__main__":
