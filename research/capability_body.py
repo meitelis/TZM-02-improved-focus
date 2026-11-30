@@ -34,3 +34,6 @@ def inspect(data,model,getter,delta,table,field,refs):
             fields.append(dict(id=i,mode=mode,object=b1,offset=o1,decoder=hex(fn),arg=arg))
     print("IDENT_FIELDS",model,json.dumps(fields),flush=True)
     print("IDENT_OBJECTS",model,sorted(found),flush=True)
+
+    from capability_audit import consumers
+    consumers(data,model,getter+0x14ec,refs,BASE)

@@ -6,6 +6,7 @@ paths are reported as such, never silently replaced by successful responses.
 import json
 from test_v6_subset import Firmware,RAM
 from test_recovery import raw,tap
+from thumb_subset import UC_HOOK_CODE
 
 def inspect(stock,cal,header):
     # The body dictionary and Z6 III research identify startup 10/11/12.
@@ -53,4 +54,26 @@ def inspect(stock,cal,header):
                 print("PROFILE_QUERY",prefix,profile,[x.hex() for x in replies],flush=True)
             except AssertionError as e:
                 print("PROFILE_QUERY_UNMODELED",prefix,profile,str(e),flush=True)
+    # Reproduce the 0x20-family length discrepancy without conflating
+    # body dictionary lengths, header length words or actual bus clocks.
+    for command in (0x20,0x120,0x220):
+        for length in (6,24,258):
+            for cls in (1,2):
+                m=Firmware(stock,initial=2115,calibration=cal)
+                staged=tap(m)
+                calls=[]
+                def capture(c,a,s,d):calls.append((a,*c.r[:3]))
+                for addr in (0x5e88,0x73fc,0x740c,0x741c):
+                    m.cpu.hook_add(UC_HOOK_CODE,capture,begin=addr,end=addr)
+                h=bytearray(header(command,length))
+                h[2]=cls
+                h[-1]=-sum(h[:-1])&255
+                error=None
+                try:raw(m,h)
+                except AssertionError as e:error=str(e)
+                counts=[x[3] for x in calls if x[0]==0x5e88]
+                actual=[len(x) for x in staged]
+                print("IDENT_LENGTH_MATRIX",hex(command),length,cls,
+                      "staging_counts",counts,"reply_lengths",actual,
+                      "error",error,"calls",json.dumps(calls),flush=True)
     print("IDENT_INVENTORY_COMPLETE",flush=True)

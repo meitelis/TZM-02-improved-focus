@@ -1,6 +1,7 @@
 """Replay the actual stock TZM identification frames on both body versions."""
 import json
 import struct
+from capability_audit import verify_frame, sweep
 from body_xrefs import BASE
 
 FRAMES={
@@ -34,11 +35,13 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
         # object storage or infer untouched bytes are transmitted.
         before=bytes(cpu.mem_read(obj,0xc0))
         frame=FRAMES[0x10]
+        verify_frame(frame,28)
         write(src,frame);call(parsers[0x10],src)
         after=bytes(cpu.mem_read(obj,0xc0))
         for wire,dst in mapping.items():assert after[dst]==frame[wire]
         print("IDENT_BODY_BYTES",model,lens_kind,obj_id,hex(obj),json.dumps({str(dst):after[dst] for dst in mapping.values()}),flush=True)
         frame=FRAMES[0x11]
+        verify_frame(frame,74)
         write(src,frame);call(parsers[0x11],src)
         name_off=0x12 if lens_kind==1 else 0x76
         name=bytes(cpu.mem_read(obj+name_off,64))
@@ -67,7 +70,8 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
                     if diff:changes.append((off,bit,diff))
                 write(active+off,bytes([orig]))
             print("IDENT_BIT_SWEEP",model,json.dumps(changes),flush=True)
-        if lens_kind==1:assert vals[24]==1 and vals[51]==128,(model,vals)
+        assert vals=={i:(1 if i==24 else 128 if i==51 else 0) for i in ids},(model,lens_kind,vals)
+        sweep(model,lens_kind,FRAMES[0x10],parsers[0x10],getter,bank,src,call,write,cpu)
         print("IDENT_BODY_FIELDS",model,lens_kind,json.dumps(vals),flush=True)
         # The separate selector must not switch object 9 movement banks.
         write(bank+4,struct.pack("<I",0))
