@@ -45,7 +45,7 @@ def new(image,pos=800):
     m=Firmware(image,initial=pos,calibration=cal)
     m.exact_mode()
     limits=[m.get(PID+off,4,signed=True) for off in (0x28,0x2c,0x30)]
-    assert limits==[200,100,1280],limits
+    assert limits==[1280,100,200],limits
     return m
 def signed(v):return v if v<1<<31 else v-(1<<32)
 # Actual instruction wrapper checked against direct stock function for a
