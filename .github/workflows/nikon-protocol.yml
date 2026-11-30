@@ -49,7 +49,7 @@ jobs:
       - name: Decode body images, validate CRCs, search structural command tables
         if: ${{ !cancelled() }}
         run: |
-          python -m pip install numpy capstone==5.0.6
+          python -m pip install numpy capstone==5.0.6 unicorn==2.1.4
           p="$PWD/private-inputs/specimens"
           curl -fsSL --retry 2 'https://raw.githubusercontent.com/simeonpilgrim/nikon-firmware-tools/de8019ee30db7fe7bc61e520da289078ae82dcaa/firmware%20decode/firmware%20decode/Firmware.cs' -o /tmp/Firmware.cs
           python research/command_tables.py --decoder nikon-decoder --legacy-table /tmp/Firmware.cs --history historic-decode --body "$p/Z_9_0533.bin" "$p/Z_8_0312.bin" "$p/Z6_2_0170.bin" --raw "$p/MAFTZ0110.bin" "$p/MLZ50F140101.bin"

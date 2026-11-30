@@ -101,3 +101,15 @@ def trace_flow(data,hits,model):
     dump(md,data,getter+0x74c,getter+0xa70,model+" request constructor")
     dump(md,data,(0x41087540 if model.startswith("Z_9") else 0x41081aec),
          (0x41087640 if model.startswith("Z_9") else 0x41081bec),model+" special caller context")
+
+    # The direct builder caller has the real entry at getter+0x77c and
+    # accepts command index in w3. Look for immediate-setting callers.
+    request=getter+0x77c
+    calls=refs(request)
+    print("REQUEST_CONSTRUCTOR_REFS",model,hex(request),len(calls),json.dumps([hex(p) for p in calls[:100]]),flush=True)
+    for p in calls:
+        win=instructions(md,data,p-48,p+4)
+        if any(i.mnemonic=="mov" and i.op_str in ("w3, #0x27","w3, #0x28","w3, #0x2b") for i in win):
+            dump(md,data,p-0x90,p+0x70,model+" movement request caller "+hex(p))
+    from body_replay import replay
+    replay(data,model,records,getter,delta,table,field,found)
