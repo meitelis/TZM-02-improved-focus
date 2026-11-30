@@ -126,3 +126,6 @@ def investigate(data,model,getter,delta,table,field,refs):
         while off>=0:
             hits.append(hex(off));off=data.find(literal,off+1)
         print("PRODUCER_POINTERS",model,hex(op),json.dumps(hits),flush=True)
+
+    from body_completion import inspect
+    inspect(data,model,getter,delta,refs)
