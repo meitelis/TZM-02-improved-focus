@@ -26,7 +26,7 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
     mapping={1:2,2:3,3:8,4:9,5:10,6:11,7:12,8:13,9:14,10:15,11:16,12:17,14:4,15:5,16:6,17:7}
     for lens_kind in (1,2):
         write(kind,struct.pack("<I",lens_kind))
-        write(bank,struct.pack("<I",0))
+        write(bank,struct.pack("<II",0,0))
         obj_id=1 if lens_kind==1 else 11
         obj=call(getter,obj_id)
         assert obj
@@ -45,8 +45,10 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
         vendor=bytes(cpu.mem_read(obj+name_off+64,5))
         assert name==frame[1:65] and vendor==frame[65:70]
         print("IDENT_BODY_NAME",model,lens_kind,name.rstrip(b"\0").decode("ascii"),vendor.decode("ascii"),flush=True)
-        write(bank,struct.pack("<I",1))
+        # Identification objects use the independent selector at bank+4.
+        write(bank+4,struct.pack("<I",1))
         active=call(getter+0x39c,obj_id)
+        assert active==obj,(model,lens_kind,hex(obj),hex(active))
         print("IDENT_ACTIVE_BANK",model,lens_kind,hex(obj),hex(active),
               bytes(cpu.mem_read(active,18)).hex() if active else None,flush=True)
         ids=(24,25,26,27,28,29,30,31,32,33,34,35,51,52,53,54,55)
@@ -65,5 +67,14 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
                     if diff:changes.append((off,bit,diff))
                 write(active+off,bytes([orig]))
             print("IDENT_BIT_SWEEP",model,json.dumps(changes),flush=True)
+        if lens_kind==1:assert vals[24]==1 and vals[51]==128,(model,vals)
         print("IDENT_BODY_FIELDS",model,lens_kind,json.dumps(vals),flush=True)
+        # The separate selector must not switch object 9 movement banks.
+        write(bank+4,struct.pack("<I",0))
+        assert call(getter+0x39c,obj_id)!=obj
+        write(bank,struct.pack("<I",1))
+        assert call(getter+0x39c,obj_id)!=obj
+        write(bank+4,struct.pack("<I",1))
+        assert call(getter+0x39c,obj_id)==obj
+        write(bank,struct.pack("<II",0,0))
     print("IDENT_BODY_REPLAY_PASS",model,flush=True)

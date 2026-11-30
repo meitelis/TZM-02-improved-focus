@@ -132,6 +132,8 @@ def main():
         data=decode(path.read_bytes(),*lens_info[path.name])
         print("LENS_SCAN",json.dumps(dict(file=path.name,sha256=hashlib.sha256(data).hexdigest(),
               size=len(data),hits=scan(data),caveat="decoded Renesas RX image; body table layout not assumed")),flush=True)
+        from capability_lens import compare
+        compare(data,path.name)
 
 if __name__=="__main__":
     main()
