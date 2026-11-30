@@ -93,3 +93,14 @@ def investigate(data,model,getter,delta,table,field,refs):
             win=instructions(md,data,p-32,p+4)
             print("DYNAMIC_INDEX",model,hex(p),"; ".join(i.mnemonic+" "+i.op_str for i in win),flush=True)
     print("WRAPPER_INDEX_COUNTS",model,json.dumps(classes),flush=True)
+
+    # Candidates with dynamic indices: look at a longer function window
+    # for explicit constants 39/40/43 and the distinctive movement source
+    # structure construction. Do not equate constant presence with a call.
+    for p in sites:
+        if constant_at(p) is not None:continue
+        win=instructions(md,data,p-0x240,p)
+        candidate=[i for i in win if i.mnemonic=="mov" and i.op_str.split(", ")[-1] in ("#0x27","#0x28","#0x2b")]
+        if not candidate:continue
+        print("UPSTREAM_CANDIDATE",model,hex(p),[(hex(i.address),i.op_str) for i in candidate],flush=True)
+        dump(md,data,max(p-0x240,candidate[0].address-64),p+20,model+" dynamic movement candidate "+hex(p))
