@@ -2,7 +2,7 @@ name: Diagnostic qualification
 on:
   push:
     branches: [nikon-protocol-research]
-    paths: ['diagnostic/**','.github/workflows/diagnostic.yml']
+    paths: ['diagnostic/**','release/recovery-diagnostic.json','.github/workflows/diagnostic.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,3 +43,17 @@ jobs:
         run: |
           p=private-inputs/specimens
           python diagnostic/test_trace.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin" reference /tmp/diagnostic.json
+      - name: Verify the exact checked-in installation payload
+        if: ${{ hashFiles('release/recovery-diagnostic.json') != '' }}
+        run: |
+          p=private-inputs/specimens
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          built=json.loads(Path('/tmp/diagnostic.json').read_text())
+          released=json.loads(Path('release/recovery-diagnostic.json').read_text())
+          assert all(built[k]==released[k] for k in ('format','code','code_sha256','symbols','image_sha256'))
+          print('PASS byte-exact release source rebuild')
+          PY
+          python diagnostic/install_trace.py --backup "$p/TZM02-backup-20261126-165713" --stock "$p/TZM-02-VER-1-3-0.bin" --check-image
+          python diagnostic/test_trace.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin" reference release/recovery-diagnostic.json

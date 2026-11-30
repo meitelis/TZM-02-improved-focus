@@ -6,6 +6,8 @@ sys.path.insert(0,str(ROOT))
 import dock
 from install import images_with_guard,DEFAULT_BACKUP,DEFAULT_STOCK
 BUNDLE=ROOT/"release"/"recovery-diagnostic.json"
+QUALIFIED_IMAGE_SHA="fb52fa83d016a472cdffef0c2a70b31cc736a16a9f2737c292bb149bc5c3a695"
+QUALIFIED_CODE_SHA="152b6438253a54313031f2df93090c8708c593f6a8f09d12c2463e9d2b8db27e"
 OLD_LOG=0xfc00
 def normalized(live,start):
     return live[:start-dock.APP]+b"\xff"*(END-start)+live[END-dock.APP:]
@@ -33,6 +35,8 @@ def preserve(live,kind):
 def load(backup,stock):
     prefix,images=images_with_guard(backup,stock)
     spec=json.loads(BUNDLE.read_text(encoding="utf-8"))
+    if spec.get("image_sha256")!=QUALIFIED_IMAGE_SHA or spec.get("code_sha256")!=QUALIFIED_CODE_SHA:
+        raise ValueError("unqualified release manifest")
     candidate=apply(images["stock"],spec)
     if sha(candidate)!=spec["image_sha256"]:raise ValueError("candidate SHA-256 mismatch")
     legacy=spec["legacy_hashes"]
