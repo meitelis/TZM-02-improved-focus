@@ -133,6 +133,8 @@ def main(stock,cal,reference):
     inspect(data,cal.read_bytes(),header)
     from capability_adapter import inspect as capabilities
     capabilities(data,cal.read_bytes(),header)
+    from endpoint_reference import inspect as endpoint_reference
+    endpoint_reference(data,cal.read_bytes(),header)
 
 
 if __name__=="__main__":
