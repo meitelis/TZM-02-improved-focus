@@ -47,3 +47,12 @@ def inspect(data,model,getter,delta,refs):
 
     from completion_replay import replay
     replay(data,model,callbacks)
+
+    # The producer's generic transport constructor supplies this callback.
+    # Locate the result consumer which invokes the registered one-shot
+    # movement callback; this is a communication result, not a sensor read.
+    transport_done=getter-0xde0
+    print("TRANSPORT_COMPLETION_CANDIDATE",model,hex(transport_done),flush=True)
+    dump(md,data,transport_done,transport_done+0x250,model+" transport completion")
+    for p in refs(transport_done)[:12]:
+        dump(md,data,p-24,p+44,model+" transport completion direct caller")

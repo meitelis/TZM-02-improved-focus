@@ -63,8 +63,8 @@ def replay(data,model,records,getter,delta,table,field,found):
         write(bank,struct.pack("<I",b))
         assert call(getter,9)==obj+(1-b)*0x104
         assert call(getter+0x39c,9)==obj+b*0x104
-        for op in (0x27e,0x37e,0x67e):
-            frame=bytes.fromhex("55000d00009e") if op!=0x67e else bytes.fromhex("55000d1234ab0000")
+        for op,hexframe in ((0x27e,"55000b0000a0"),(0x27e,"55000d00009e"),(0x37e,"55000b0000a0"),(0x37e,"55000d00009e"),(0x67e,"55000d1234ab0000")):
+            frame=bytes.fromhex(hexframe)
             write(src,frame)
             active=obj+b*0x104;inactive=obj+(1-b)*0x104
             write(active,b"\x77"*13);write(inactive,b"\x66"*13)
@@ -79,4 +79,32 @@ def replay(data,model,records,getter,delta,table,field,found):
             assert vals[77]==frame[1] and vals[78]==frame[2]
             assert vals[79]==int.from_bytes(frame[3:5],"little")
             write(bank,struct.pack("<I",b))
+    # Execute the downstream field-77 range check and field-78 cache update.
+    # This proves the guard and actual side effects, not their optical meaning.
+    status,cache_fn,cache=(0x4108720c,0x410876b0,0xa048541a0) if model.startswith("Z_9") else (0x410817b8,0x41081c5c,0xa045b6b60)
+    # Derive Z8 cache address directly from MOVZ/MOVK instructions instead
+    # of relying on the above candidate absolute address.
+    from capstone import Cs,CS_ARCH_ARM64,CS_MODE_ARM
+    md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
+    cache=0
+    for ins in md.disasm(data[cache_fn-BASE:cache_fn-BASE+0x2c],cache_fn):
+        if ins.mnemonic not in ("mov","movk") or not ins.op_str.startswith("x8, #"):continue
+        args=ins.op_str.split(", ")
+        value=int(args[1][1:],0)
+        shift=int(args[2].split("#")[1],0) if len(args)>2 else 0
+        if ins.mnemonic=="mov":cache=value
+        else:cache=(cache&~(0xffff<<shift))|(value<<shift)
+    assert cache>0xa00000000
+    for addr in (status,cache_fn):
+        p=addr&~4095
+        write(p,data[p-BASE:p-BASE+0x2000])
+    write(bank,struct.pack("<I",0))
+    for raw_status in range(256):
+        write(obj+6,bytes([raw_status,13,0,0]))
+        assert call(status)==(raw_status if raw_status<=6 else 2)
+        write(cache,struct.pack("<I",0xdeadbeef))
+        call(cache_fn)
+        actual=int.from_bytes(cpu.mem_read(cache,4),"little")
+        assert actual==(13 if raw_status==0 else 0xdeadbeef),(model,raw_status,hex(cache),hex(actual))
+    print("STATUS_SWEEP_PASS",model,"256 byte values; 0..6 preserved; otherwise 2; cache only when zero",flush=True)
     print("BODY_REPLAY_PASS",model,"actual builders, inactive write/active read, field decode",flush=True)
