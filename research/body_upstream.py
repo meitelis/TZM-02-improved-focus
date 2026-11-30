@@ -59,3 +59,37 @@ def investigate(data,model,getter,delta,table,field,refs):
         print("RELATED_PARSER",model,r["index"],r["op"],r["rx"],"getter",use,flush=True)
     # Runtime checksum semantics: the special buffer helper is additive,
     # separate from the negative-sum on-wire frame checksum.
+
+    # AArch64 argument constants are frequently forwarded through w8/w9,
+    # so the first pass missed them. Backward-slice simple register moves
+    # within the local straight-line block. Unresolved paths stay unknown.
+    def constant_at(p):
+        reg="w0"
+        for ins in reversed(instructions(md,data,p-0x90,p)):
+            if ins.mnemonic in ("ret","br","b","bl","blr"):break
+            args=ins.op_str.split(", ")
+            if not args or args[0] not in (reg,"x"+reg[1:]):continue
+            if ins.mnemonic=="mov" and len(args)==2:
+                if args[1].startswith("#"):
+                    return int(args[1][1:],0)
+                if args[1] in ("wzr","xzr"):return 0
+                if args[1].startswith(("w","x")) and args[1][1:].isdigit():
+                    reg="w"+args[1][1:]
+                    continue
+            if ins.mnemonic.startswith(("str","stp","cmp","tst","cb","tb")):continue
+            return None
+        return None
+    from collections import Counter
+    classes=Counter()
+    for p in sites:
+        value=constant_at(p)
+        classes[str(value)]+=1
+        if value in (39,40,43):
+            print("RESOLVED_MOVEMENT_CALL",model,value,hex(p),flush=True)
+            dump(md,data,p-0x90,p+0x40,model+" resolved movement "+str(value)+" "+hex(p))
+        elif value is None:
+            # Dynamic command selection. Keep the candidate address and
+            # recent instructions, without assigning a command number.
+            win=instructions(md,data,p-32,p+4)
+            print("DYNAMIC_INDEX",model,hex(p),"; ".join(i.mnemonic+" "+i.op_str for i in win),flush=True)
+    print("WRAPPER_INDEX_COUNTS",model,json.dumps(classes),flush=True)
