@@ -61,9 +61,9 @@ def main(stock,cal,reference):
         def staged(c,a,s,d):sizes.append(c.r[2])
         m.cpu.hook_add(UC_HOOK_CODE,staged,begin=0x5e88,end=0x5e88)
         # tap() has its own entry hook; use only sizes here, not its replies.
-        return m,sizes
+        return m,sizes,replies
     for code,n in ((0x027e,16),(0x037e,18),(0x067e,14),(0x007e,4)):
-        m,sizes=fixture()
+        m,sizes,replies=fixture()
         h=header(code,n)
         raw(m,h)
         assert sizes[-1]==n,(hex(code),n,sizes)
@@ -77,19 +77,57 @@ def main(stock,cal,reference):
     # Actual recovery prefixes: the header chooses a 16-byte phase; bytes
     # 5..6 of its following block map to the exact target in quarter units.
     for h,target in MOVES:
-        m,sizes=fixture()
+        m,sizes,replies=fixture()
         raw(m,bytes.fromhex("55ed017e02070036"))
         raw(m,bytes.fromhex(h))
         assert m.get(TARGET,2)==target and sizes[-1]==6
         print("PRECISE",h,target,"reply_length",sizes[-1])
     # Actual mode-18 search entry: bytes 5..6 are NOT interpreted as a
     # target in this phase. The old 0x1008 label is an internal data prefix.
-    m,sizes=fixture()
+    m,sizes,replies=fixture()
     raw(m,bytes.fromhex("5515017e0308000c"))
     raw(m,bytes.fromhex("550608100200004d15ff3f6d"))
     assert m.get(TARGET,2)==6528 and sizes[-1]==6
     print("SEARCH",hex(m.get(TARGET,2)),"reference",m.get(RAM+0xac2,2),"reply_length",sizes[-1])
     print("PASS Z6 III length agreement, actual precise movement and endpoint replay")
+    # Full-sized synthetic blocks: missing bytes in original capture are
+    # zero-filled, NOT claimed to be recovered bytes. Recompute checksum.
+    search=bytes.fromhex("550608100200004d15ff3f6d").ljust(18,b"\0")
+    assert int.from_bytes(search[3:5],"little")==2115//4
+    def trial(payload,ref=0,position=2115):
+        m=Firmware(data,initial=position,calibration=cal.read_bytes())
+        replies=tap(m)
+        raw(m,header(0x37e,18))
+        m.put(RAM+0xac2,ref,2)
+        p=bytearray(payload)
+        p[-1]=-sum(p[:-1])&255
+        raw(m,p)
+        return dict(target=m.get(TARGET,2),ref=m.get(RAM+0xac2,2),
+                    reply=replies[-1].hex(),position=m.get(RAM+0x754,4))
+    # Vary each of the four body-supplied u16 parameters independently.
+    # Values are test stimuli, not a reconstruction of actual Nikon intent.
+    baseline=trial(search)
+    for off in (3,5,7,9):
+        results=[]
+        for value in (0,32,528,832,833,1632,1709,16383):
+            p=bytearray(search)
+            struct.pack_into("<H",p,off,value)
+            result=trial(p)
+            results.append(dict(value=value,**result))
+        print("FIELD_SWEEP",off,json.dumps(results),flush=True)
+    for ref in (0,832,833,1632):
+        result=trial(search,ref)
+        assert result["target"]==(6528 if ref<=832 else 128)
+        assert result["ref"]==ref
+        print("REFERENCE_SWEEP",ref,json.dumps(result),flush=True)
+    for position in (128,2115,4000,6528,6836):
+        result=trial(search,position=position)
+        assert result["target"]==6528
+        print("POSITION_SWEEP",position,json.dumps(result),flush=True)
+    # Check whether the actual request changes when only the first two
+    # body parameters change, using the original control-flag bytes.
+    print("BASELINE_REPLY",json.dumps(baseline),flush=True)
+
 
 if __name__=="__main__":
     assert __debug__
