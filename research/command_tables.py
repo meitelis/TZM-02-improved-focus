@@ -51,6 +51,30 @@ def scan(data):
                              total=len(ROWS),rows=row))
     return sorted(hits,key=lambda x:-x["matched"])
 
+def inspect_handlers(data, hits, model):
+    # EXPEED 7 MAIN load address independently established in z9-qemu
+    # docs/firmware.md and in our prior queue inspection.
+    from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
+    md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
+    base=0x40160000
+    hits=[h for h in hits if h["stride"]==48 and h["matched"]==len(ROWS)]
+    if not hits:return
+    assert len(hits)==1
+    records={int(r["code"],16):r for r in hits[0]["rows"]}
+    for kind in ("builder","parser"):
+        pointers=sorted({int(r[kind],16) for r in records.values()})
+        for command in (0x27e,0x37e,0x67e):
+            start=int(records[command][kind],16)
+            nexts=[p for p in pointers if p>start]
+            end=min(nexts) if nexts else start+0x100
+            assert 0<end-start<=0x400 and base<=start<end<=base+len(data)
+            instructions=list(md.disasm(data[start-base:end-base],start))
+            assert instructions and instructions[0].address==start
+            print("HANDLER",model,hex(command),kind,hex(start),hex(end),flush=True)
+            for ins in instructions:
+                print(f"ASM {ins.address-start:03x} {ins.mnemonic} {ins.op_str}",flush=True)
+            print("END_HANDLER",flush=True)
+
 def test():
     # A complete synthetic dictionary and a nearby unstructured distractor.
     blob=bytearray(4096)
@@ -94,6 +118,7 @@ def main():
             print("TABLE_SCAN",json.dumps(dict(file=path.name,module=name,
                   module_sha256=hashlib.sha256(data).hexdigest(),
                   size=len(data),hits=hits)),flush=True)
+            if path.name.startswith(("Z_9","Z_8")):inspect_handlers(data,hits,path.name)
     sys.path.insert(0,str(a.history/"af-audit"))
     from compare_nikkor_50f14 import decode
     lens_info={"MAFTZ0110.bin":(3328,"b0ba264d1a5c3ce2db7333047beb17c4c1b3e8e55c0a80cf9119923bc3e288ce"),
