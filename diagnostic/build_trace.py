@@ -56,16 +56,16 @@ def decode(raw):
     ep_pos,ep_target,stop_pos,stop_target=rest[11:]
     if magic!=0x364d5a54 or version!=1 or armed!=2 or done!=1 or hash_!=checksum(raw) or slot or next_ not in (0,14,16,18):
         raise ValueError("invalid or incomplete capture")
-    if exact+search+other!=post or pre+post>rx_count or sum(headers)<post-1:raise ValueError("invalid counters")
+    if exact+search+other!=post or stage_total>post or pre+post>rx_count or sum(headers)<post-1:raise ValueError("invalid counters")
     retained=[]
     def record(seq,i,period):
         r=struct.unpack_from("<18s8s5H4B",raw,192+40*i)
         request,reply,pos,target,ref,phase,txlen,rawlen,mode,stages,flags=r
-        if rawlen not in (14,16,18) or phase>=2000 or (not stages and txlen):
+        if rawlen not in (14,16,18) or phase>=2000 or stages>2 or (not stages and txlen):
             raise ValueError("invalid event")
         retained.append(dict(period=period,sequence=seq,request=request[:rawlen].hex(),
             request_checksum_ok=sum(request[:rawlen])%256==0,staged_reply=reply[:min(8,txlen)].hex(),
-            staged_length=txlen,staging_calls=stages,position=pos,target=target,reference=ref,
+            staged_length=txlen,staging_calls_minimum=stages,position=pos,target=target,reference=ref,
             mode=mode,phase=phase,active_flags=flags))
     if pre:record(0,0,"before_stop")
     if pre>1:record(pre-1,1,"before_stop")
@@ -76,8 +76,8 @@ def decode(raw):
     return dict(status="valid",before_stop_count=pre,after_stop_count=post,
         omitted_movement_records=max(0,pre-2)+max(0,post-6),rx_dispatches=rx_count,
         post_headers_by_length=dict(zip(("14","16","18"),headers)),orphan_headers=orphan,
-        post_precise=exact,post_endpoint=search,post_other=other,staging_calls=stage_total,
-        post_no_staged_reply=struct.unpack_from("<I",raw,188)[0],
+        post_precise=exact,post_endpoint=search,post_other=other,post_with_staged_reply=stage_total,
+        post_no_staged_reply=post-stage_total,
         endpoint_position=ep_pos,endpoint_target=ep_target,final_position=stop_pos,final_target=stop_target,
         idle_service_ticks=idle,post_service_ticks=struct.unpack_from("<I",raw,184)[0],periodic_calls=periodic,
         first_periodic=first.hex() if periodic else None,last_periodic=last.hex() if periodic else None,

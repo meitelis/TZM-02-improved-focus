@@ -59,10 +59,10 @@ result=capture(b)
 assert result["status"]=="valid",result
 assert result["before_stop_count"]==1 and result["after_stop_count"]==10
 assert result["post_precise"]==1 and result["post_endpoint"]==9 and result["omitted_movement_records"]==4
-assert result["post_no_staged_reply"]==1 and result["staging_calls"]==10
+assert result["post_no_staged_reply"]==1 and result["post_with_staged_reply"]==9
 assert result["events"][0]["request"]==search.hex()
 assert result["events"][-1]["request"]==precise.hex()
-assert all(e["staged_length"]==6 and e["staging_calls"]==1 for e in result["events"])
+assert all(e["staged_length"]==6 and e["staging_calls_minimum"]==1 for e in result["events"])
 assert result["events"][0]["staged_reply"]=="55000d00009e"
 assert result["events"][-1]["staged_reply"]=="55000b0000a0"
 assert result["periodic_calls"]==11 and result["endpoint_position"]==6653
