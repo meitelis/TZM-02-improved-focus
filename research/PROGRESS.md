@@ -51,3 +51,13 @@ The new research scripts execute alongside the existing replay tests. All five i
 - Correction to scope: the earlier dictionary scan examined 90 primary + 74 subsequent in-range records. Those bounds are the analyzed region, not independent proof of the complete table lengths. No fixed 42-byte transaction in that region; search remains open.
 
 Next: locate the event sender upstream of the identified event cases and correlate the movement-source structure with lens capability information. Trace actual DMA/SPI boundaries and reference ownership; obtain a loss-aware, phase-aware physical trace before implementing an endpoint behavior change. No changes to main, adaptive-af, or installable firmware.
+
+## Adapter transport staging and endpoint-reference bounds
+
+[Transport path replay](https://github.com/meitelis/TZM-02-improved-focus/actions/runs/46389308303) passed, alongside the body analysis. Stock 0x5e88 computes a negative-sum checksum, programs receive destination with 0x73fc and transmit source with 0x740c, and sets both descriptor counts through 0x741c. For captured 027e/037e header and data replays, the RX buffer is 0x20000988 and the respective next-transfer lengths are 16/6 and 18/6. None of these staged receive regions overlaps reference 0x20000ac2. This does not exclude other commands, initialization or indirect writes.
+
+The 42-byte report instead uses 0x5f34 on buffer 0x200002fc. It increments the sequence, recomputes the checksum and calls asynchronous SPI write 0x69f8 via descriptor 0x20000c3c. The tested report does not call 0x5e88 or the paired descriptor-staging helpers. Pin configuration also differs in the two routines. This establishes separate software paths, not necessarily separate physical wires or the camera-side consumer.
+
+A synthetic descriptor fixture executes the actual address/count helpers with source increment on transmit and destination increment on receive and one-byte beats. For RX starting at 0x20000988 the first 314 bytes stop immediately before the reference, and 316 include both reference bytes. Lengths 6, 8, 16, 18, 42, 314 and 316 were tested. These larger lengths and configuration bits are test stimuli, not observed camera traffic or proven stock initialization. The reference's location immediately before the initial TX buffer could be deliberate layout or an alias; its ownership remains unknown.
+
+Next investigate all actual staging call sites, cold-boot descriptor configuration, and the asynchronous body-side SPI/feedback receiver. Do not equate replay staging with electrical transmission. No motor or protocol firmware changes were made.
