@@ -122,6 +122,8 @@ def main():
                 inspect_handlers(data,hits,path.name)
                 from body_xrefs import investigate
                 investigate(data,hits,path.name)
+                from body_flow import trace_flow
+                trace_flow(data,hits,path.name)
     sys.path.insert(0,str(a.history/"af-audit"))
     from compare_nikkor_50f14 import decode
     lens_info={"MAFTZ0110.bin":(3328,"b0ba264d1a5c3ce2db7333047beb17c4c1b3e8e55c0a80cf9119923bc3e288ce"),
