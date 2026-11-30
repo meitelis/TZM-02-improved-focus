@@ -15,7 +15,7 @@ def replay(data,model,records,getter,delta,table,field,found):
             if p not in mapped:
                 cpu.mem_map(p,4096);mapped.add(p)
     def write(addr,b):
-        map_range(addr,len(b));cpu.mem_write(addr,b)
+        map_range(addr,len(b));cpu.mem_write(addr,bytes(b))
     # This contains all selected code and jump-table targets.
     lo=(getter-0x1000)&~4095
     hi=(max(int(r["parser"],16) for r in records.values())+0x2000+4095)&~4095
@@ -24,9 +24,9 @@ def replay(data,model,records,getter,delta,table,field,found):
     rhi=(field+40*900+4095)&~4095
     write(rlo,data[rlo-delta-BASE:rhi-delta-BASE])
     bank,buf,kind=(0xa04854700,0xa04858740,0xa04862d44) if model.startswith("Z_9") else (0xa045b70c0,0xa045bb100,0xa045c5704)
+    write(buf,b"\0"*0x10000)
     write(kind,struct.pack("<I",1))
     write(bank,b"\0"*4)
-    write(buf,b"\0"*0x10000)
     stack=0x70001000
     map_range(stack-4096,8192)
     src=0x70010000;out=src+0x100;stop=0x70020000
@@ -41,6 +41,7 @@ def replay(data,model,records,getter,delta,table,field,found):
         return cpu.reg_read(UC_ARM64_REG_X0)
     # Check every byte of deterministic builder output against mapping.
     payload=bytearray(range(64))
+    for i in (8,0xc,0x14,0x1c,0x24,0x28):payload[i]|=1
     for op,n in ((0x27e,16),(0x37e,18)):
         write(src,payload);write(out,b"\xaa"*32)
         call(int(records[op]["builder"],16),src,out)
