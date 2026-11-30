@@ -4,11 +4,14 @@ import io
 import json
 from pathlib import Path
 import sys
+import types
+from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import guard_build
 import dock
 import firmware
+import install
 
 def run(backup,stock,reference,bundle):
     prefix,known=firmware.images(backup,stock)
@@ -127,6 +130,46 @@ def run(backup,stock,reference,bundle):
             dock.verify(d,prefix,target)
         assert d.writes==701 and bytes(d.flash)==prefix+target
     print("PASS parking and exact upgrade/rollback/stock transport")
+    # The released Windows installer must load the exact compiler-tested
+    # image without requiring an ARM compiler on the user's computer.
+    release=ROOT/"release"/"feedback-guard.json"
+    assert json.loads(release.read_text())==spec
+    assert install.images_with_guard(backup,stock)[1]["feedback-guard"]==candidate
+    usb=types.ModuleType("usb")
+    usb.util=types.ModuleType("usb.util")
+    usb.util.dispose_resources=lambda d:None
+    args=["install.py","--backup",str(backup),"--stock",str(stock)]
+    for initial,flags,answer,target,writes in (
+        (base,[],"",base,0),
+        (base,["--install-guard"],"NO",base,0),
+        (base,["--install-guard"],"INSTALL FEEDBACK GUARD",candidate,701),
+        (candidate,["--install-guard"],"",candidate,0),
+        (candidate,["--restore-early-arrival"],"INSTALL EARLY ARRIVAL",base,701),
+        (candidate,["--restore-stock"],"RESTORE STOCK",known["stock"],701),
+    ):
+        d=Dock(prefix,initial)
+        def reconnect():
+            d.writing=False
+            d.pointer=0
+            return d
+        with patch.dict(sys.modules,{"usb":usb,"usb.util":usb.util}), patch.object(dock,"cold_dock",reconnect), patch.object(sys,"argv",args+flags), patch("builtins.input",return_value=answer) as prompt, contextlib.redirect_stdout(io.StringIO()):
+            install.main()
+            assert bytes(d.flash)==prefix+target and d.writes==writes
+            if not answer:prompt.assert_not_called()
+    with patch.object(dock,"cold_dock",side_effect=AssertionError("unexpected USB access")),patch.object(sys,"argv",args+["--check-image"]),contextlib.redirect_stdout(io.StringIO()):
+        install.main()
+    import tempfile
+    with tempfile.TemporaryDirectory() as temporary:
+        corrupt=Path(temporary)/"bad.json"
+        modified=json.loads(release.read_text())
+        first=modified["patches"]["guard_arrival"]
+        modified["patches"]["guard_arrival"]=("00" if first[:2]!="00" else "01")+first[2:]
+        corrupt.write_text(json.dumps(modified))
+        with patch.object(install,"GUARD_BUNDLE",corrupt):
+            try:install.images_with_guard(backup,stock)
+            except ValueError:pass
+            else:raise AssertionError("Corrupt release accepted")
+    print("PASS exact release bundle, guarded CLI install, cancellation, no-op, rollback, corruption refusal")
     print("QUALIFIED_CANDIDATE",spec["image_sha256"])
 
 if __name__=="__main__":

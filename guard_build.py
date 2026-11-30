@@ -3,7 +3,6 @@ import argparse
 import json
 from pathlib import Path
 import struct
-import build
 import dock
 import firmware
 
@@ -48,6 +47,7 @@ def apply(backup,stock,compiled):
     return prefix,image
 
 def source_image(backup,stock):
+    import build
     return apply(backup,stock,build.compile_patches(PATCHES))
 
 def main():
@@ -56,6 +56,7 @@ def main():
     p.add_argument("--stock",required=True,type=Path)
     p.add_argument("--bundle",required=True,type=Path)
     a=p.parse_args()
+    import build
     compiled=build.compile_patches(PATCHES)
     _,image=apply(a.backup,a.stock,compiled)
     bundle={"format":1,"image_sha256":dock.digest(image),

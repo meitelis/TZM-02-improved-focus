@@ -8,3 +8,9 @@ Candidate on adaptive-af. Source compiled for Cortex-M0+, based on the verified 
 - The previous endpoint experiment is deliberately excluded. No evidence yet establishes a repeated mode-18 search request on actual hardware. Low-light recovery may remain unchanged.
 
 Tests execute real compiled Thumb code in the pinned emulator and verify the source-generated patch bundle. Mechanical load, actual timing, optical accuracy and the frequency of invalid feedback in real acquisitions are not established by simulation.
+
+## Installation for controlled hardware testing
+
+The compiler-produced patch bundle is checked in under `release/`; it contains only compiled patch code, not the factory firmware or calibration. SHA-256 of the full application-range candidate: `7a2f8b16a471b6f2f76879312fff3ae9f3aa5ec7de306453831ea851caa0bb4a`. The [source qualification](https://github.com/meitelis/TZM-02-improved-focus/actions/runs/46328142974) passed. This does not establish improved optical AF or solve maximum-extension search failure.
+
+From an existing checkout, fetch and check out the adaptive-af branch, retaining the original verified specimens. Install with `py install.py --install-guard`, confirmation `INSTALL FEEDBACK GUARD`. Revert from the same branch with `py install.py --restore-early-arrival`, confirmation `INSTALL EARLY ARRIVAL`. Follow all USB cold-reconnect prompts and require PASS full readback before using the adapter. The main branch installer will not recognize Feedback Guard, so use this branch for rollback. No compiler is needed for either operation. The original source-qualification run had a reference import failure before the corrected run passed.

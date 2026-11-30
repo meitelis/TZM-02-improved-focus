@@ -60,9 +60,13 @@ py install.py --restore-stock
 
 Confirm with `RESTORE STOCK` and complete the same full readback verification. `--restore-v2` restores Stock Plus V2 instead of factory firmware.
 
+## Feedback Guard — experimental
+
+This branch adds invalid-feedback protection and a no-progress duplicate-request timeout guard. For controlled hardware testing, use `py install.py --install-guard` and confirm `INSTALL FEEDBACK GUARD`. Roll back from this branch with `py install.py --restore-early-arrival` and confirm `INSTALL EARLY ARRIVAL`. The same backup and full readback requirements apply. [Details](docs/feedback-guard.md).
+
 ## Development
 
-[Adaptive AF source-build branch notes](docs/adaptive-af.md). The regular installer continues to use the qualified Early Arrival image.
+[Adaptive AF source-build notes](docs/adaptive-af.md). The default `--install` still installs Early Arrival.
 
 [Technical notes](docs/engineering.md) · [Firmware builder](firmware.py) · [Tests](tests/test_firmware.py) · [CI](https://github.com/meitelis/TZM-02-improved-focus/actions)
 
