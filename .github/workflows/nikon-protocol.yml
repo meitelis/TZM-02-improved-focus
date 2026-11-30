@@ -1,7 +1,7 @@
 name: Nikon protocol synthesis
 on:
   push:
-    branches: [adaptive-af]
+    branches: [nikon-protocol-research]
     paths:
       - 'research/**'
       - '.github/workflows/nikon-protocol.yml'

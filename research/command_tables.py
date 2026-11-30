@@ -118,7 +118,10 @@ def main():
             print("TABLE_SCAN",json.dumps(dict(file=path.name,module=name,
                   module_sha256=hashlib.sha256(data).hexdigest(),
                   size=len(data),hits=hits)),flush=True)
-            if path.name.startswith(("Z_9","Z_8")):inspect_handlers(data,hits,path.name)
+            if path.name.startswith(("Z_9","Z_8")):
+                inspect_handlers(data,hits,path.name)
+                from body_xrefs import investigate
+                investigate(data,hits,path.name)
     sys.path.insert(0,str(a.history/"af-audit"))
     from compare_nikkor_50f14 import decode
     lens_info={"MAFTZ0110.bin":(3328,"b0ba264d1a5c3ce2db7333047beb17c4c1b3e8e55c0a80cf9119923bc3e288ce"),
