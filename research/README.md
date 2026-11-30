@@ -1,0 +1,15 @@
+# Nikon command-phase synthesis
+
+Source: [Z6 III lens research, patch 0055](https://github.com/WonderLantern/z63-qemu/blob/main/patches/0055-docs-z63-tools-the-body-MCU-s-lens-side-recovered-fr.patch), [synthetic peer, patch 0057](https://github.com/WonderLantern/z63-qemu/blob/main/patches/0057-Z-6III-a-synthetic-lens-on-the-mount-the-EXPEED-s-le.patch). These reverse-engineering records identify the transport header, command dictionary and code locations; they do not supply a verified physical lens model. Our private Z9 captures are documented in the historical commit 1e6ad9766d1c6689f368e1b6e8b986bd800f10f3 under trace/CODEX-HANDOFF.md and trace/V5-HARDWARE-RESULTS.md.
+
+## Strong cross-reference
+
+A valid 8-byte Nikon header is 55, rolling sequence, class, 16-bit little-endian command, 16-bit little-endian word count, modulo-256 checksum. The following data-phase length is 2+2*word_count. Captured 55 15 01 7e 03 08 00 0c is command 037e, 18-byte TX data. Captured 55 ed 01 7e 02 07 00 36 is command 027e, 16-byte TX data. Both checksum exactly. The published Z6 III table records 027e as TX16/RX6, 037e as TX18/RX6, 067e as TX14/RX8. Stock TZM dispatch stores those TX lengths at 0x20000831. Thus our previous mode labels are length-coded **transaction contexts**, not evidence of camera AF-S/AF-C mode.
+
+The following captured data blocks start 55 06 08 ff 3f ... (027e) and 55 06 08 10 02 ... (037e). They are not Nikon transport headers: first-eight-byte checksum and class do not match. The old name 0x1008 is the adapter's internal little-endian data dispatch value, not Nikon command 1008. Captured 027e data bytes 5..6 are little-endian position units; multiply by four to obtain the exact stored target, confirmed for six distinct positions. Captured 037e chooses the endpoint via the RAM reference rather than those bytes. Actual 0016 and 0076 headers also match the published lengths.
+
+Important questions: full 037e TX18 payload (only 12-byte prefix retained), builder/parser fields, whether 037e is repeated after the endpoint, the exact 027e/037e response status fields, and the independent 42-byte feedback channel. The fallback reference 0x20000ac2 sits 314 bytes after the RX buffer and two bytes before the initial TX buffer address; this is a memory-layout observation, not proof of data ownership or an uninitialized field. Do not patch it until its role is established. The body controls optical search; the adapter cannot independently assess image sharpness.
+
+## Reproducible work
+
+The new workflow replays captured headers and data against the actual stock Thumb instructions and searches archived, CRC-validated camera firmware for contiguous command-table records across different candidate strides. It also scans the FTZ and native Z50/1.4 archive without assuming that raw lens packaging has been decoded. An unsuccessful structural match is not proof of a different protocol. No proprietary firmware bytes, keys or code are printed or published; results contain offsets and metadata. No changes to the Feedback Guard release or installer.

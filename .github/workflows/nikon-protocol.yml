@@ -1,0 +1,56 @@
+name: Nikon protocol synthesis
+on:
+  push:
+    branches: [adaptive-af]
+    paths:
+      - 'research/**'
+      - '.github/workflows/nikon-protocol.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e6ad9766d1c6689f368e1b6e8b986bd800f10f3
+          path: reference
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f772d3812546a2c393fb59fd37dacc0cc0597fa9
+          path: private-inputs
+          sparse-checkout: specimens
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: WonderLantern/nikon-fw-key-tool
+          ref: 33426e892afd329a3b366b73776bcf53b9ac4ee8
+          path: nikon-decoder
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify specimens and replay captured header/data phases
+        run: |
+          p=private-inputs/specimens
+          (cd "$p" && sha256sum --check SHA256SUMS)
+          python research/trace_crossref.py "$p/TZM-02-VER-1-3-0.bin" "$p/TZM02-backup-20261126-165713/calibration.bin" reference
+      - name: Decode body images, validate CRCs, search structural command tables
+        run: |
+          python -m pip install numpy
+          p="$PWD/private-inputs/specimens"
+          mkdir -p /tmp/nikon-inputs /tmp/nikon-decoded
+          for name in Z_9_0533 Z_8_0312 Z6_2_0170; do
+            ln -s "$p/$name.bin" "/tmp/nikon-inputs/$name.bin"
+          done
+          python nikon-decoder/extract_key.py --firmware-dir /tmp/nikon-inputs --out /tmp/nikon-decoded/key.json
+          for name in Z_9_0533 Z_8_0312 Z6_2_0170; do
+            python nikon-decoder/decrypt_firmware.py --key /tmp/nikon-decoded/key.json --firmware "/tmp/nikon-inputs/$name.bin" --out "/tmp/nikon-decoded/$name.dec"
+          done
+          python research/command_tables.py --decoder nikon-decoder --body /tmp/nikon-decoded/*.dec --raw "$p/MAFTZ0110.bin" "$p/MLZ50F140101.bin"

@@ -1,0 +1,94 @@
+"""Correlate actual Z9 buffer captures with the published Z6 III header/length
+dictionary and execute the unmodified stock TZM-02 dispatch path."""
+from pathlib import Path
+import struct
+import sys
+from hashlib import sha256
+import json
+
+# Capture prefixes, not claimed complete wire transactions.
+CAPTURES=(
+ ("5515017e0308000c00000000",0x037e,18),
+ ("55ed017e02070036",0x027e,16),
+ ("55ef017e02070034",0x027e,16),
+ ("55f5017e0207002e",0x027e,16),
+ ("55f7017e0207002c",0x027e,16),
+ ("55fc017e02070027",0x027e,16),
+ ("55fe017e02070025",0x027e,16),
+ ("5503017e02070020",0x027e,16),
+ ("551601760005001915ff3f6d",0x76,12),
+ ("551b01760005001400000000",0x76,12),
+ ("551f01760005001000000000",0x76,12),
+ ("552601760005000900000000",0x76,12),
+ ("551a01160001007900000000",0x16,4),
+ ("552401160001006f00000000",0x16,4),
+ ("55f30116000100a0",0x16,4),
+)
+MOVES=(
+ ("550608ff3f770300",3548),("550608ff3f6c0300",3504),
+ ("550608ff3f480300",3360),("550608ff3f620300",3464),
+ ("550608ff3f460300",3352),("550608ff3f560300",3416),
+)
+
+def header(code,n,seq=0):
+    b=bytearray([0x55,seq,1])+bytearray(struct.pack("<HH",code,(n-2)//2))
+    b.append(-sum(b)&255)
+    return bytes(b)
+
+def decode(buf):
+    if len(buf)<8 or buf[0]!=0x55 or buf[2] not in (1,2) or sum(buf[:8])&255:
+        return None
+    code,words=struct.unpack_from("<HH",buf,3)
+    return code,words*2+2
+
+def main(stock,cal,reference):
+    data=stock.read_bytes()
+    assert sha256(data).hexdigest()=="b00b8d76568493fa68aefe68cb82527e416f9b34f7608dc98ae447c777be3b7e"
+    for h,code,n in CAPTURES:
+        assert decode(bytes.fromhex(h))==(code,n),(h,code,n)
+    for h,_ in MOVES:assert decode(bytes.fromhex(h)) is None
+    assert decode(bytes.fromhex("550608100200004d15ff3f6d")) is None
+    print("PASS 15 real Z9 headers: checksum, 16-bit code and word-count length; AF data prefixes are not headers")
+    sys.path.insert(0,str(reference/"trace"))
+    import persistent
+    from test_recovery import raw,tap
+    from test_v6_subset import Firmware,RAM,TARGET
+    from thumb_subset import UC_HOOK_CODE
+    def fixture():
+        m=Firmware(data,initial=2115,calibration=cal.read_bytes())
+        replies=tap(m)
+        sizes=[]
+        def staged(c,a,s,d):sizes.append(c.r[2])
+        m.cpu.hook_add(UC_HOOK_CODE,staged,begin=0x5e88,end=0x5e88)
+        # tap() has its own entry hook; use only sizes here, not its replies.
+        return m,sizes
+    for code,n in ((0x027e,16),(0x037e,18),(0x067e,14),(0x007e,4),
+                   (0x0016,4),(0x0076,12),(0x0010,28),(0x0011,74),(0x0013,14)):
+        m,sizes=fixture()
+        h=header(code,n)
+        if code==0x13:h=header(code,14) # v1.3 branch checks header word count 6
+        raw(m,h)
+        assert sizes[-1]==n,(hex(code),n,sizes)
+        if code in (0x27e,0x37e,0x67e,0x7e):
+            assert m.get(RAM+0x831)==n
+        print("STOCK_HEADER",hex(code),n,"next_transfer",sizes[-1],"context",m.get(RAM+0x831))
+    # Actual recovery prefixes: the header chooses a 16-byte phase; bytes
+    # 5..6 of its following block map to the exact target in quarter units.
+    for h,target in MOVES:
+        m,sizes=fixture()
+        raw(m,bytes.fromhex("55ed017e02070036"))
+        raw(m,bytes.fromhex(h))
+        assert m.get(TARGET,2)==target and sizes[-1]==6
+        print("PRECISE",h,target,"reply_length",sizes[-1])
+    # Actual mode-18 search entry: bytes 5..6 are NOT interpreted as a
+    # target in this phase. The old 0x1008 label is an internal data prefix.
+    m,sizes=fixture()
+    raw(m,bytes.fromhex("5515017e0308000c"))
+    raw(m,bytes.fromhex("550608100200004d15ff3f6d"))
+    assert m.get(TARGET,2)==6528 and sizes[-1]==6
+    print("SEARCH",hex(m.get(TARGET,2)),"reference",m.get(RAM+0xac2,2),"reply_length",sizes[-1])
+    print("PASS Z6 III length agreement, actual precise movement and endpoint replay")
+
+if __name__=="__main__":
+    assert __debug__
+    main(*(Path(x).resolve() for x in sys.argv[1:]))
