@@ -31,3 +31,31 @@ def investigate(data,model,getter,delta,table,field,refs):
     for p in refs(status):
         dump(md,data,p-24,p+0x68,model+" field77 consumer "+hex(p))
     print("STATUS_WRAPPER_REFS",model,hex(status),json.dumps([hex(p) for p in refs(status)]),flush=True)
+
+    # The single constructor caller forwards index from w0 via w19.
+    # Trace the actual upstream wrapper (not an arbitrary nearby entry).
+    wrapper=(0x41090ae8 if model.startswith("Z_9") else 0x4108b068)
+    sites=refs(wrapper)
+    print("WRAPPER_CALLS",model,hex(wrapper),len(sites),json.dumps([hex(p) for p in sites]),flush=True)
+    for p in sites:
+        win=instructions(md,data,p-0x40,p+4)
+        # Read immediate index or dynamic forwarding, retain candidate
+        # windows for all command-39/40/43 hits.
+        sel=[i for i in win[:-1] if i.mnemonic=="mov" and i.op_str.startswith("w0, #")]
+        if not sel:continue
+        i=sel[-1]
+        try:idx=int(i.op_str.split("#")[1],0)
+        except ValueError:continue
+        if idx in (37,38,39,40,41,42,43):
+            print("MOVEMENT_CALL",model,idx,hex(p),flush=True)
+            dump(md,data,p-0xb0,p+0x80,model+" movement wrapper "+str(idx)+" "+hex(p))
+    # Identify direct users of other commands that supply object-9 bytes.
+    for r in records:
+        if r["group"]!="primary":continue
+        if r["index"] not in (30,31,32,33,34,35,36,37,38,39,40,41,42,43):continue
+        p=int(r["parser"],16)
+        ins=instructions(md,data,p,p+0x70)
+        use=any(i.mnemonic=="bl" and i.op_str=="#"+hex(getter) for i in ins[:6])
+        print("RELATED_PARSER",model,r["index"],r["op"],r["rx"],"getter",use,flush=True)
+    # Runtime checksum semantics: the special buffer helper is additive,
+    # separate from the negative-sum on-wire frame checksum.
