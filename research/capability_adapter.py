@@ -60,9 +60,21 @@ def inspect(stock,cal,header):
         for length in (6,24,258):
             for cls in (1,2):
                 m=Firmware(stock,initial=2115,calibration=cal)
-                staged=tap(m)
+                # The historical Thumb subset may use a single hook per
+                # address. Do not install tap() and overwrite its hooks.
                 calls=[]
-                def capture(c,a,s,d):calls.append((a,*c.r[:3]))
+                staged=[]
+                pending=[]
+                def capture(c,a,s,d):
+                    args=tuple(c.r[:3])
+                    calls.append((a,*args))
+                    if a==0x5e88:
+                        pending.append(args[2])
+                    elif a==0x740c and args[0]==0 and pending:
+                        n=pending.pop(0)
+                        frame=bytes(c.mem_read(args[1],n))
+                        assert len(frame)==n and sum(frame)%256==0
+                        staged.append(frame)
                 for addr in (0x5e88,0x73fc,0x740c,0x741c):
                     m.cpu.hook_add(UC_HOOK_CODE,capture,begin=addr,end=addr)
                 h=bytearray(header(command,length))
@@ -73,6 +85,7 @@ def inspect(stock,cal,header):
                 except AssertionError as e:error=str(e)
                 counts=[x[3] for x in calls if x[0]==0x5e88]
                 actual=[len(x) for x in staged]
+                assert not pending and counts==actual==[258 if cls==1 else 8],(command,length,cls,counts,actual)
                 print("IDENT_LENGTH_MATRIX",hex(command),length,cls,
                       "staging_counts",counts,"reply_lengths",actual,
                       "error",error,"calls",json.dumps(calls),flush=True)

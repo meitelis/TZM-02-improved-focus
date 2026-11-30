@@ -98,4 +98,10 @@ def consumers(data, model, field_get, refs, base):
         after=[(k.mnemonic,k.op_str) for k in ins[2:]] if b.mnemonic=="bl" else []
         print("IDENT_CONSUMER_CANDIDATE",model,field_id,hex(address),
               b.mnemonic,json.dumps(after),flush=True)
+        # Bounded disassembly for the candidate, including the branch
+        # neighborhood. Do not mistake neighboring routines for the same
+        # function; this is a window, not a recovered CFG.
+        start=max(0,off-32);end=min(len(data),off+100)
+        for k in md.disasm(data[start:end],base+start):
+            print("IDENT_CONSUMER_ASM",model,field_id,hex(address),hex(k.address),k.mnemonic,k.op_str,flush=True)
     print("IDENT_CONSUMER_COUNTS",model,len(all_refs),json.dumps(counts),flush=True)
