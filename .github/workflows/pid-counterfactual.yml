@@ -2,7 +2,7 @@ name: Controller saturation counterfactual
 on:
   push:
     branches: [nikon-protocol-research]
-    paths: ['research/pid_counterfactual.py','asm/bound_pid.s','.github/workflows/pid-counterfactual.yml']
+    paths: ['research/pid_counterfactual.py','asm/bound_pid.s','src/reversal_reset.c','.github/workflows/pid-counterfactual.yml']
   workflow_dispatch:
 permissions:
   contents: read

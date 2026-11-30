@@ -11,7 +11,8 @@ import build,firmware,dock
 backup,stock,reference=map(Path,sys.argv[1:])
 _,images=firmware.images(backup,stock)
 base=images["stock"]
-payload=build.compile_patches((("bound_pid","asm/bound_pid.s",0xfc00,0xfd00),))["bound_pid"]
+compiled=build.compile_patches((("bound_pid","asm/bound_pid.s",0xfc00,0xfd00),("reversal_reset","src/reversal_reset.c",0xfd00,0xff00)))
+payload=compiled["bound_pid"]
 sys.modules.pop("build",None)
 sys.path.insert(0,str(reference.resolve()/"trace"))
 import persistent
@@ -41,6 +42,9 @@ patched=bytearray(base)
 firmware.extension(patched,0xfc00,payload)
 firmware.replace(patched,literal,firmware.word(0x8d61),firmware.word(0xfc01))
 candidate=bytes(patched)
+firmware.extension(patched,0xfd00,compiled["reversal_reset"])
+firmware.replace(patched,0x54bc,firmware.word(0x8a49),firmware.word(0xfd01))
+reset_candidate=bytes(patched)
 def new(image,pos=800):
     m=Firmware(image,initial=pos,calibration=cal)
     m.exact_mode()
@@ -106,3 +110,44 @@ for m in (a,b):
 assert a.get(TARGET,2)==b.get(TARGET,2)==6528 and ra==rb
 for m in (a,b):assert m.send()==a.frames[-1]
 print("PID_COUNTERFACTUAL_PASS; no firmware artifact published",flush=True)
+
+# Compare stock, bounded-only and bounded+reset on actual active
+# request reversal. Both retarget directions must drive correctly
+# immediately and on every remaining stationary fixture service.
+for initial,target,reverse in ((800,6528,128),(6000,128,6528)):
+    models=[new(im,initial) for im in (base,candidate,reset_candidate)]
+    replies=[tap(m) for m in models]
+    for m in models:
+        for _ in range(3):m.tick()
+        m.command(target)
+    for _ in range(40):
+        for m in models:m.tick()
+    assert all(abs(m.motor_output())==1280 for m in models)
+    for m in models:m.command(reverse)
+    assert models[2].get(ACC,4,signed=True)==0
+    assert all(m.get(TARGET,2)==reverse for m in models)
+    assert replies[0]==replies[1]==replies[2]
+    direction=1 if reverse>initial else -1
+    traces=[[],[],[]]
+    for _ in range(12):
+        for i,m in enumerate(models):m.tick();traces[i].append(m.motor_output())
+    assert all(v*direction>0 for v in traces[2]),traces
+    assert all(abs(v)<=1280 for seq in traces for v in seq)
+    print("PID_ACTIVE_REVERSAL_CORRECTED",json.dumps(dict(initial=initial,target=target,reverse=reverse,
+        stock=traces[0],bounded=traces[1],reset=traces[2])),flush=True)
+# Compare reset-only request effects with bounded-only code. This is
+# byte-for-byte parity on the original RAM/peripherals, not simply targets.
+for start,old,new_target,active in (
+    (800,1200,1600,True),(800,1200,1200,True),(800,400,128,True),
+    (800,400,400,True),(800,1200,400,False),(800,400,1200,False),
+    (800,1200,800,True),(800,400,800,True)):
+    a,b=[new(im,start) for im in (candidate,reset_candidate)]
+    for m in (a,b):
+        for _ in range(3):m.tick()
+        m.command(old)
+        for _ in range(3):m.tick()
+        if not active:m.call(0x8a94);m.motor_off()
+    ra,rb=tap(a),tap(b)
+    for m in (a,b):m.command(new_target)
+    assert state(a)==state(b) and ra==rb,(start,old,new_target,active)
+print("PID_REVERSAL_EXCLUSION_PASS",flush=True)
