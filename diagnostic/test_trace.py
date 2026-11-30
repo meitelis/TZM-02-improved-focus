@@ -1,7 +1,7 @@
 """Run source-built logger with the actual stock instruction interpreter."""
 import json,sys,struct
 from pathlib import Path
-from build_trace import apply,decode,sha,LOG,SIZE,RAM,START
+from build_trace import apply,decode,sha,LOG,SIZE,RAM,START,END
 import firmware,dock
 backup,stock,reference,bundle=map(Path,sys.argv[1:])
 sys.path.insert(0,str(reference.resolve()/"trace"))
@@ -88,3 +88,60 @@ for address,value,size in ((0x20000c0c,0,4),(0x41004008,0,4),(0x41004020,0xff7f,
     service(b)
     assert not b.ops,(address,b.ops)
 print("DIAGNOSTIC_GUARDS_PASS",flush=True)
+
+# Continuous retries cannot renew the absolute diagnostic deadline.
+a,b,both=pair()
+both(lambda m:raw(m,header(0x37e,18)));both(lambda m:raw(m,search))
+both(lambda m:stop(m,6653));both(service)
+both(lambda m:raw(m,header(0x27e,16)));both(lambda m:raw(m,precise))
+b.put(RAM+184,399,4)
+both(service)
+assert not b.ops and b.get(ENABLED)
+both(lambda m:stop(m,3548));both(service)
+assert capture(b)["status"]=="valid" and capture(b)["post_service_ticks"]==401
+assert len(b.ops)==10 and not a.ops
+# Use actual historical image constructors; do not guess live-image hashes.
+from persistent import build as legacy_build
+import persistent_endpoint,persistent_marker,persistent_failure,persistent_recovery
+legacy_images={"legacy-trace":legacy_build(images["v2"])}
+for name,module in (("endpoint",persistent_endpoint),("marker",persistent_marker),
+                    ("failure",persistent_failure),("recovery",persistent_recovery)):
+    legacy_images["legacy-"+name]=module.build(images["v2"])
+legacy={name:sha(im) for name,im in legacy_images.items()}
+print("DIAGNOSTIC_LEGACY_HASHES",json.dumps(legacy,separators=(",",":")),flush=True)
+# Run exact detection and the real updater packet/preflight/readback path.
+from install_trace import detect_image,normalized
+from test_relocated_install import Dock
+from install import images_with_guard
+import contextlib,io
+p,known=images_with_guard(backup,stock);assert p==prefix
+for name,im in known.items():assert detect_image(im,known,image,legacy)==name
+for name,im in legacy_images.items():
+    assert detect_image(im,known,image,legacy)==name
+    data=bytearray(im);data[0xfc00-dock.APP]=0
+    assert detect_image(bytes(data),known,image,legacy)==name
+d=Dock(prefix,known["early-arrival"])
+captured=bytes(b.cpu.mem_read(LOG,SIZE))
+with contextlib.redirect_stdout(io.StringIO()):
+    dock.full_preflight(d,prefix,known["early-arrival"],base)
+    dock.program(d,prefix,image);assert d.writes==701
+    d.writing=False;d.pointer=0;dock.verify(d,prefix,image)
+    d.flash[LOG:END]=captured
+    live=dock.read_range(d,dock.APP,dock.READ_END)
+    assert detect_image(live,known,image,legacy)=="diagnostic"
+    assert normalized(live,LOG)==image
+    dock.full_preflight(d,prefix,live,base)
+    dock.program(d,prefix,known["early-arrival"]);assert d.writes==1402
+    d.writing=False;d.pointer=0;dock.verify(d,prefix,known["early-arrival"])
+    assert bytes(d.flash)==prefix+known["early-arrival"]
+    for addr in (0x403f,0x4100,0x5000,0xa040,0xf900,0xff00,0x13fff):
+        d.flash[addr]^=1;n=d.writes
+        try:dock.full_preflight(d,prefix,known["early-arrival"],base)
+        except ValueError:pass
+        else:raise AssertionError("mismatch accepted")
+        assert d.writes==n;d.flash[addr]^=1
+unknown=bytearray(image);unknown[0x5da8-dock.APP]^=1
+try:detect_image(bytes(unknown),known,image,legacy)
+except ValueError:pass
+else:raise AssertionError("unknown image accepted")
+print("DIAGNOSTIC_DOCK_ROLLBACK_PASS",flush=True)

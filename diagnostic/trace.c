@@ -96,6 +96,7 @@ __attribute__((used,section(".text.service"))) void trace_service(void){
  unsigned due=U8(RAM+0x830);
  ((void(*)(void))0x5c75)();
  if(!T->armed||T->done)return;
+ if(T->armed==2&&due)T->reserved[1]++;
  if(active()){T->idle=0;return;}
  unsigned pos=U32(M+12),target=U16(M+20),max=4u*U16(RAM+0x740);
  if(T->armed==1){
@@ -104,7 +105,7 @@ __attribute__((used,section(".text.service"))) void trace_service(void){
  }
  if(!due)return;
  T->idle++;
- if(T->idle<200 && !(T->post_exact&&target!=T->ep_target&&T->idle>=3))return;
+ if(T->idle<200 && T->reserved[1]<400 && !(T->post_exact&&target!=T->ep_target&&T->idle>=3))return;
  if(U8(RAM+0x878))return;
  T->done=1;
  if(U32(RAM+0xc0c)!=0x41004000u || (U32(0x41004008)&0x7ffff)!=0x30800 || !(U16(0x41004020)&0x80))return;

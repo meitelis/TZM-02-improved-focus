@@ -78,7 +78,7 @@ def decode(raw):
         post_headers_by_length=dict(zip(("14","16","18"),headers)),orphan_headers=orphan,
         post_precise=exact,post_endpoint=search,post_other=other,staging_calls=stage_total,
         endpoint_position=ep_pos,endpoint_target=ep_target,final_position=stop_pos,final_target=stop_target,
-        idle_service_ticks=idle,periodic_calls=periodic,
+        idle_service_ticks=idle,post_service_ticks=struct.unpack_from("<I",raw,184)[0],periodic_calls=periodic,
         first_periodic=first.hex() if periodic else None,last_periodic=last.hex() if periodic else None,
         events=retained)
 def main():
