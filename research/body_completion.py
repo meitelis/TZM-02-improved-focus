@@ -9,6 +9,7 @@ def inspect(data,model,getter,delta,refs):
     shift=0 if model.startswith("Z_9") else -0x5914
     # The callbacks' addresses are reconstructed from the actual
     # MOVZ/MOVK instructions at the producer call, not presumed offsets.
+    callbacks={}
     for op,site in ((0x27e,0x410715e8),(0x37e,0x4107166c)):
         p=site+shift
         callback=0
@@ -22,6 +23,7 @@ def inspect(data,model,getter,delta,refs):
             else:callback=(callback&~(0xffff<<sh))|(v<<sh)
             count+=1
         assert count==4 and BASE<=callback<BASE+len(data)
+        callbacks[op]=callback
         print("CALLBACK",model,hex(op),hex(callback),flush=True)
         dump(md,data,callback,callback+0x100,model+" completion "+hex(op))
         for i in instructions(md,data,callback,callback+0x58):
@@ -42,3 +44,6 @@ def inspect(data,model,getter,delta,refs):
         while at>=0:
             hits.append(hex(at));at=data.find(needle,at+1)
         print("EVENT_CASE_POINTERS",model,hex(p),json.dumps(hits),flush=True)
+
+    from completion_replay import replay
+    replay(data,model,callbacks)
