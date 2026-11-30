@@ -113,3 +113,8 @@ def replay(data,model,records,getter,delta,table,field,found):
     # parsers. Lens-kind values are fixture inputs, not inferred identity.
     from capability_replay import replay
     replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src)
+    import numpy as np
+    from body_xrefs import branch_index
+    a,b=branch_index(np.frombuffer(data[:len(data)//4*4],dtype='<u4'))
+    from af_query_audit import body
+    body(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src,lambda p:a[b==p].tolist())

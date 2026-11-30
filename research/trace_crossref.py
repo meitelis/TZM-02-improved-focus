@@ -137,6 +137,8 @@ def main(stock,cal,reference):
     endpoint_reference(data,cal.read_bytes(),header)
     from recorder_sites import inspect as recorder_sites
     recorder_sites(data)
+    from af_query_audit import adapter
+    adapter(data,cal.read_bytes(),header)
 
 
 if __name__=="__main__":
