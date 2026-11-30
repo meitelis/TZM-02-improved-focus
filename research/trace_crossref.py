@@ -135,6 +135,8 @@ def main(stock,cal,reference):
     capabilities(data,cal.read_bytes(),header)
     from endpoint_reference import inspect as endpoint_reference
     endpoint_reference(data,cal.read_bytes(),header)
+    from recorder_sites import inspect as recorder_sites
+    recorder_sites(data)
 
 
 if __name__=="__main__":
