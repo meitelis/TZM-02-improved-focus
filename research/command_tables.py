@@ -11,6 +11,7 @@ from pathlib import Path
 import struct
 import sys
 import json
+import re
 
 # Z6 III patch 0055: code, TX length, RX length (bytes), two-phase flag.
 # Select a contiguous distinctive run from the documented dictionary.
@@ -66,14 +67,26 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--decoder",type=Path,required=True)
     p.add_argument("--body",type=Path,nargs="+",required=True)
+    p.add_argument("--legacy-table",type=Path,required=True)
+    p.add_argument("--history",type=Path,required=True)
     p.add_argument("--raw",type=Path,nargs="*",default=[])
     a=p.parse_args()
     test()
     sys.path.insert(0,str(a.decoder))
-    from decrypt_firmware import validate_firmware
+    from decrypt_firmware import validate_firmware, decrypt
+    import numpy as np
+    source=a.legacy_table.read_bytes()
+    assert hashlib.sha256(source).hexdigest()=="cc28549885b3f330316d1211d28205375727075d1d634406c789cca714f466f5"
+    rows=[]
+    for i in (1,2,3):
+        group=re.search(rf"Xor_Ord{i}\s*=\s*\{{([^}}]+)\}}",source.decode("utf-8-sig"))[1]
+        row=[int(x,16)&255 for x in re.findall(r"0x[\da-fA-F]+",group)]
+        assert len(row)==256
+        rows.append(np.array(row,dtype=np.uint8))
     for path in a.body:
-        body=path.read_bytes()[32:]
+        body=decrypt(path.read_bytes(),*rows)[32:]
         mods=validate_firmware(body)
+        print("CRC_PASS",path.name,len(mods),"modules and package",flush=True)
         for name,offset,length in mods:
             if not name.startswith("eg"):continue
             data=body[offset:offset+length-2]
@@ -81,10 +94,14 @@ def main():
             print("TABLE_SCAN",json.dumps(dict(file=path.name,module=name,
                   module_sha256=hashlib.sha256(data).hexdigest(),
                   size=len(data),hits=hits)),flush=True)
+    sys.path.insert(0,str(a.history/"af-audit"))
+    from compare_nikkor_50f14 import decode
+    lens_info={"MAFTZ0110.bin":(3328,"b0ba264d1a5c3ce2db7333047beb17c4c1b3e8e55c0a80cf9119923bc3e288ce"),
+               "MLZ50F140101.bin":(3456,"9b033eca9602a4958fd21a441dcefb74ca0628a8438337474244a167f57cbfb8")}
     for path in a.raw:
-        data=path.read_bytes()
-        print("RAW_SCAN",json.dumps(dict(file=path.name,sha256=hashlib.sha256(data).hexdigest(),
-              size=len(data),hits=scan(data),caveat="raw unvalidated packaging")),flush=True)
+        data=decode(path.read_bytes(),*lens_info[path.name])
+        print("LENS_SCAN",json.dumps(dict(file=path.name,sha256=hashlib.sha256(data).hexdigest(),
+              size=len(data),hits=scan(data),caveat="decoded Renesas RX image; body table layout not assumed")),flush=True)
 
 if __name__=="__main__":
     main()

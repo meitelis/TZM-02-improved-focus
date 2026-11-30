@@ -33,6 +33,11 @@ jobs:
           ref: 33426e892afd329a3b366b73776bcf53b9ac4ee8
           path: nikon-decoder
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 2ee37853875d0254ef3805424ea5a17e510cc438
+          path: historic-decode
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -46,12 +51,5 @@ jobs:
         run: |
           python -m pip install numpy
           p="$PWD/private-inputs/specimens"
-          mkdir -p /tmp/nikon-inputs /tmp/nikon-decoded
-          for name in Z_9_0533 Z_8_0312 Z6_2_0170; do
-            ln -s "$p/$name.bin" "/tmp/nikon-inputs/$name.bin"
-          done
-          python nikon-decoder/extract_key.py --firmware-dir /tmp/nikon-inputs --out /tmp/nikon-decoded/key.json
-          for name in Z_9_0533 Z_8_0312 Z6_2_0170; do
-            python nikon-decoder/decrypt_firmware.py --key /tmp/nikon-decoded/key.json --firmware "/tmp/nikon-inputs/$name.bin" --out "/tmp/nikon-decoded/$name.dec"
-          done
-          python research/command_tables.py --decoder nikon-decoder --body /tmp/nikon-decoded/*.dec --raw "$p/MAFTZ0110.bin" "$p/MLZ50F140101.bin"
+          curl -fsSL --retry 2 'https://raw.githubusercontent.com/simeonpilgrim/nikon-firmware-tools/de8019ee30db7fe7bc61e520da289078ae82dcaa/firmware%20decode/firmware%20decode/Firmware.cs' -o /tmp/Firmware.cs
+          python research/command_tables.py --decoder nikon-decoder --legacy-table /tmp/Firmware.cs --history historic-decode --body "$p/Z_9_0533.bin" "$p/Z_8_0312.bin" "$p/Z6_2_0170.bin" --raw "$p/MAFTZ0110.bin" "$p/MLZ50F140101.bin"
