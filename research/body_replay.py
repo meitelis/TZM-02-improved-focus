@@ -108,3 +108,8 @@ def replay(data,model,records,getter,delta,table,field,found):
         assert actual==(13 if raw_status==0 else 0xdeadbeef),(model,raw_status,hex(cache),hex(actual))
     print("STATUS_SWEEP_PASS",model,"256 byte values; 0..6 preserved; otherwise 2; cache only when zero",flush=True)
     print("BODY_REPLAY_PASS",model,"actual builders, inactive write/active read, field decode",flush=True)
+
+    # Replay verified stock identification replies using actual Nikon
+    # parsers. Lens-kind values are fixture inputs, not inferred identity.
+    from capability_replay import replay
+    replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src)

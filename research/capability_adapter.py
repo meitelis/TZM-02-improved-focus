@@ -23,9 +23,12 @@ def inspect(stock,cal,header):
         except AssertionError as e:
             return dict(error=str(e),staged=[x.hex() for x in replies])
         return dict(staged=[x.hex() for x in replies])
+    expected={0x10:"5505000003300101008000000000feffffff0024831d4900000000e9",
+              0x11:"554d6f756e7420416461707465722046545a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004e494b4f4e00000024"}
     for op,n in requests:
         r=query(op,n)
         print("IDENT_REPLY",hex(op),n,json.dumps(r),flush=True)
+        if op in expected:assert r==dict(staged=[expected[op]])
         for profile in (0,8,56,120):
             alt=query(op,n,profile)
             if alt!=r:print("IDENT_PROFILE",hex(op),profile,json.dumps(alt),flush=True)
@@ -38,4 +41,16 @@ def inspect(stock,cal,header):
     for profile in range(0,121,8):
         m.call(0x51c4,profile)
         print("PROFILE_BYTES",profile,bytes(m.cpu.mem_read(RAM,0x50)).hex(),flush=True)
+    # Query the short command prefixes from the real capture (not assumed
+    # to be full header transactions). Vary profile in identical fixtures.
+    for prefix in ("55022c00ff7e00f9","55020400ffa6005e","55020800ffa200fe","550300a8"):
+        for profile in (0,56,96,120):
+            m=Firmware(stock,initial=2115,calibration=cal)
+            m.call(0x51c4,profile)
+            replies=tap(m)
+            try:
+                raw(m,bytes.fromhex(prefix))
+                print("PROFILE_QUERY",prefix,profile,[x.hex() for x in replies],flush=True)
+            except AssertionError as e:
+                print("PROFILE_QUERY_UNMODELED",prefix,profile,str(e),flush=True)
     print("IDENT_INVENTORY_COMPLETE",flush=True)
