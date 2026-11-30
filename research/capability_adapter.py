@@ -1,0 +1,41 @@
+"""Inventory stock identification replies and metadata dependencies.
+
+Staging only; no physical startup or SPI is emulated. Unsupported execution
+paths are reported as such, never silently replaced by successful responses.
+"""
+import json
+from test_v6_subset import Firmware,RAM
+from test_recovery import raw,tap
+
+def inspect(stock,cal,header):
+    # The body dictionary and Z6 III research identify startup 10/11/12.
+    # Include adjacent query commands, including the 258-byte 20 record.
+    requests=[(0x10,28),(0x11,74),(0x12,66),(0x13,14),(0x15,6),(0x16,4),
+              (0x1f,4),(0x20,258),(0x120,24),(0x220,6),(0x25,6),(0x26,6)]
+    def query(op,n,profile=None,limits=None):
+        m=Firmware(stock,initial=2115,calibration=cal)
+        if profile is not None:m.call(0x51c4,profile)
+        if limits is not None:
+            m.put(RAM+0x740,limits[1],2);m.put(RAM+0x742,limits[0],2)
+        replies=tap(m)
+        try:
+            raw(m,header(op,n))
+        except AssertionError as e:
+            return dict(error=str(e),staged=[x.hex() for x in replies])
+        return dict(staged=[x.hex() for x in replies])
+    for op,n in requests:
+        r=query(op,n)
+        print("IDENT_REPLY",hex(op),n,json.dumps(r),flush=True)
+        for profile in (0,8,56,120):
+            alt=query(op,n,profile)
+            if alt!=r:print("IDENT_PROFILE",hex(op),profile,json.dumps(alt),flush=True)
+        if op in (0x10,0x11,0x12,0x20):
+            for limits in ((32,1400),(64,1632)):
+                alt=query(op,n,limits=limits)
+                if alt!=r:print("IDENT_LIMIT",hex(op),limits,json.dumps(alt),flush=True)
+    # Locate profile-dependent bytes in the original .data seed.
+    m=Firmware(stock,initial=2115,calibration=cal)
+    for profile in range(0,121,8):
+        m.call(0x51c4,profile)
+        print("PROFILE_BYTES",profile,bytes(m.cpu.mem_read(RAM,0x50)).hex(),flush=True)
+    print("IDENT_INVENTORY_COMPLETE",flush=True)

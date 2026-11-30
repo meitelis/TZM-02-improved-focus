@@ -116,3 +116,6 @@ def trace_flow(data,hits,model):
 
     from body_upstream import investigate
     investigate(data,model,getter,delta,table,field,refs)
+
+    from capability_body import inspect
+    inspect(data,model,getter,delta,table,field,refs)

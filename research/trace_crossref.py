@@ -131,6 +131,8 @@ def main(stock,cal,reference):
     investigate(data,cal.read_bytes(),header)
     from transport_paths import inspect
     inspect(data,cal.read_bytes(),header)
+    from capability_adapter import inspect as capabilities
+    capabilities(data,cal.read_bytes(),header)
 
 
 if __name__=="__main__":
