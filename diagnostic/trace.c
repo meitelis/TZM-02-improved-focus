@@ -40,7 +40,7 @@ static unsigned movement_header(void){
 __attribute__((used,section(".text.rx"))) void trace_rx(void){
  if(T->done){((void(*)(void))0x55e5)();return;}
  unsigned len=movement_header(),previous=T->next;
- T->next=0;T->header_stage=0;T->slot=0;
+ T->next=0;T->header_stage=0;
  if(len==18&&!T->armed){T->armed=1;T->version=1;}
  if(T->armed){
   T->rx_count++;
@@ -63,8 +63,8 @@ __attribute__((used,section(".text.rx"))) void trace_rx(void){
    e->rawlen=previous;e->mode=U8(MODE);e->pos=U32(M+12);
    e->ref=U16(RAM+0xac2);e->phase=U16(RAM+0x82e);
    e->stages=0;e->txlen=0;
-   for(unsigned i=0;i<18;i++)e->rx[i]=i<previous?U8(RX+i):0;
-   for(unsigned i=0;i<8;i++)e->tx[i]=0;
+   /* Buffer tail may be stale; rawlen and txlen define the recorded extents. */
+   copy(e->rx,(const volatile uint8_t*)RX,18);
    T->slot=slot+1;
   }
  }

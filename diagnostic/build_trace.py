@@ -22,7 +22,7 @@ def compile_bundle():
         d=Path(d);o=d/"trace.o";elf=d/"trace.elf";code=d/"trace.bin"
         subprocess.run(["clang","--target=arm-none-eabi","-mcpu=cortex-m0plus","-mthumb","-Oz","-std=c11",
                         "-ffreestanding","-fno-builtin","-fno-unwind-tables","-fno-asynchronous-unwind-tables",
-                        "-fno-stack-protector","-Wall","-Wextra","-Werror","-c",str(ROOT/"diagnostic/trace.c"),"-o",str(o)],check=True)
+                        "-fno-stack-protector","-fomit-frame-pointer","-Wall","-Wextra","-Werror","-c",str(ROOT/"diagnostic/trace.c"),"-o",str(o)],check=True)
         subprocess.run(["ld.lld","--no-undefined","-T",str(ROOT/"diagnostic/trace.ld"),str(o),"-o",str(elf)],check=True)
         subprocess.run(["llvm-objcopy","-O","binary","--only-section=.text",str(elf),str(code)],check=True)
         text=subprocess.check_output(["llvm-nm","--defined-only",str(elf)],text=True)
@@ -61,7 +61,7 @@ def decode(raw):
     def record(seq,i,period):
         r=struct.unpack_from("<18s8s5H4B",raw,192+40*i)
         request,reply,pos,target,ref,phase,txlen,rawlen,mode,stages,flags=r
-        if rawlen not in (14,16,18) or phase>=2000 or any(request[rawlen:]) or (not stages and txlen):
+        if rawlen not in (14,16,18) or phase>=2000 or (not stages and txlen):
             raise ValueError("invalid event")
         retained.append(dict(period=period,sequence=seq,request=request[:rawlen].hex(),
             request_checksum_ok=sum(request[:rawlen])%256==0,staged_reply=reply[:min(8,txlen)].hex(),
