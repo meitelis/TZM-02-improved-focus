@@ -127,6 +127,8 @@ def main(stock,cal,reference):
     # Check whether the actual request changes when only the first two
     # body parameters change, using the original control-flag bytes.
     print("BASELINE_REPLY",json.dumps(baseline),flush=True)
+    from adapter_fields import investigate
+    investigate(data,cal.read_bytes(),header)
 
 
 if __name__=="__main__":
