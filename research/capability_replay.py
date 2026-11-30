@@ -5,7 +5,7 @@ from body_xrefs import BASE
 
 FRAMES={
     0x10:bytes.fromhex("5505000003300101008000000000feffffff0024831d4900000000e9"),
-    0x11:bytes.fromhex("554d6f756e7420416461707465722046545a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004e494b4f4e00000024")
+    0x11:bytes.fromhex("554d6f756e7420416461707465722046545a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004e494b4f4e00000024")
 }
 def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
     off=table-delta-BASE
@@ -46,6 +46,24 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
         assert name==frame[1:65] and vendor==frame[65:70]
         print("IDENT_BODY_NAME",model,lens_kind,name.rstrip(b"\0").decode("ascii"),vendor.decode("ascii"),flush=True)
         write(bank,struct.pack("<I",1))
-        vals={i:call(getter+0x14ec,i) for i in (24,25,26,27,28,29,30,31,32,33,34,35,51,52,53,54,55)}
+        active=call(getter+0x39c,obj_id)
+        print("IDENT_ACTIVE_BANK",model,lens_kind,hex(obj),hex(active),
+              bytes(cpu.mem_read(active,18)).hex() if active else None,flush=True)
+        ids=(24,25,26,27,28,29,30,31,32,33,34,35,51,52,53,54,55)
+        vals={i:call(getter+0x14ec,i) for i in ids}
+        # Differential field getter: flip individual bits of identification
+        # bytes mapped to object offsets 14..17, and record actual field
+        # values. Do not assign semantics without consumers.
+        if lens_kind==1 and active:
+            changes=[]
+            for off in range(14,18):
+                orig=bytes(cpu.mem_read(active+off,1))[0]
+                for bit in range(8):
+                    write(active+off,bytes([orig^(1<<bit)]))
+                    new={i:call(getter+0x14ec,i) for i in ids}
+                    diff={i:new[i] for i in ids if new[i]!=vals[i]}
+                    if diff:changes.append((off,bit,diff))
+                write(active+off,bytes([orig]))
+            print("IDENT_BIT_SWEEP",model,json.dumps(changes),flush=True)
         print("IDENT_BODY_FIELDS",model,lens_kind,json.dumps(vals),flush=True)
     print("IDENT_BODY_REPLAY_PASS",model,flush=True)
