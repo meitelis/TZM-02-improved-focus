@@ -34,6 +34,43 @@ def adrp_refs(words,target):
     pc=BASE+idx*4
     return pc[((pc&~0xfff)+(imm<<12))==(target&~0xfff)].tolist()
 
+def movwide_refs(words,target):
+    # Compiler uses MOVZ/MOVK for high runtime RAM addresses, not ADRP.
+    # Require reconstructed full value; allow independent instructions
+    # interleaved with halfword writes (bounded window).
+    idx=np.flatnonzero(((words&0xffe00000)==0xd2800000)&
+                       (((words>>5)&0xffff)==(target&0xffff)))
+    result=[]
+    for p in idx:
+        reg=int(words[p])&31
+        val=target&0xffff
+        shifts={0}
+        for q in range(p+1,min(p+10,len(words))):
+            w=int(words[q])
+            if w&0xff80001f==0xf2800000|reg:
+                shift=((w>>21)&3)*16
+                val=(val&~(0xffff<<shift))|(((w>>5)&0xffff)<<shift)
+                shifts.add(shift)
+                if val==target and {0,16,32}<=shifts:
+                    result.append(BASE+int(p)*4)
+                    break
+    return result
+
+def jump_candidates(data,getter):
+    # The 14-way table should point into this getter's switch leaves.
+    words=np.frombuffer(data[:len(data)//8*8],dtype="<u8")
+    good=(words>=getter)&(words<getter+0x600)&((words&3)==0)
+    idx=np.flatnonzero(good)
+    runs=[]
+    if len(idx):
+        for run in np.split(idx,np.flatnonzero(np.diff(idx)!=1)+1):
+            if len(run)>=14:
+                for k in range(len(run)-13):
+                    p=int(run[k])*8
+                    v=struct.unpack_from("<14Q",data,p)
+                    if len(set(v))>=6:runs.append((p,v))
+    return runs
+
 def investigate(data,hits,model):
     hs=[h for h in hits if h["stride"]==48 and h["matched"]==h["total"]]
     if len(hs)!=1:return
@@ -55,7 +92,26 @@ def investigate(data,hits,model):
     assert len(getters)==1
     getter=getters.pop()
     print("SHARED_GETTER",model,hex(getter),flush=True)
-    dump(md,data,getter,getter+0x200,model+" getter",True)
+    dump(md,data,getter,getter+0x260,model+" getter")
+    # Recover actual switch destinations from the file before trusting a
+    # previously inferred VA delta. The first table is IDs 1..14.
+    switch_ram=0xa02a2b8d8 if model.startswith("Z_9") else 0
+    # Materialized table address in getter at +0x34..+0x40
+    imm=[]
+    for i in instructions(md,data,getter+0x34,getter+0x44):
+        imm.append(i.op_str)
+    print("SWITCH_MATERIALIZATION",model,json.dumps(imm),flush=True)
+    for off,ptrs in jump_candidates(data,getter):
+        print("SWITCH_CANDIDATE",model,hex(off),json.dumps([hex(p) for p in ptrs]),flush=True)
+        for id in (9,):
+            p=ptrs[id-1]
+            dump(md,data,p,p+0x60,model+" candidate object9 leaf",True)
+    base_bank=0xa04858740 if model.startswith("Z_9") else None
+    if base_bank:
+        matches=movwide_refs(words,base_bank)
+        print("BANK_REFS",model,hex(base_bank),json.dumps([hex(p) for p in matches]),flush=True)
+        for p in matches[:35]:
+            dump(md,data,p-8,p+0x70,model+" bank "+hex(p))
     gr=refs(getter)
     selected=[]
     for p in gr:
@@ -80,5 +136,8 @@ def investigate(data,hits,model):
             literal.append(hex(BASE+at));at=data.find(raw,at+1)
         ar=adrp_refs(words,target)
         print("TABLE_REFS",model,label,"literals",json.dumps(literal[:60]),"page",json.dumps([hex(p) for p in ar[:60]]),flush=True)
+        wide=movwide_refs(words,target)
+        print("TABLE_MOVWIDE",model,label,json.dumps([hex(p) for p in wide]),flush=True)
+        for p in wide[:20]:dump(md,data,p-8,p+0x60,model+" table wide "+hex(p))
         for p in ar[:30]:
             dump(md,data,p,p+48,model+" "+label+" "+hex(p))
