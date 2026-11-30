@@ -104,3 +104,25 @@ def investigate(data,model,getter,delta,table,field,refs):
         if not candidate:continue
         print("UPSTREAM_CANDIDATE",model,hex(p),[(hex(i.address),i.op_str) for i in candidate],flush=True)
         dump(md,data,max(p-0x240,candidate[0].address-64),p+20,model+" dynamic movement candidate "+hex(p))
+
+    # Verified branch sites: ordinary 027e/037e share the same call site
+    # as an alternate extended-command preparation path.
+    shift=0 if model.startswith("Z_9") else -0x5a80
+    for op,site in ((0x27e,0x41092c94),(0x37e,0x41092ef8)):
+        p=site+shift
+        i=instructions(md,data,p,p+4)[0]
+        assert i.mnemonic=="mov" and i.op_str==("w0, #0x27" if op==0x27e else "w0, #0x28")
+        win=instructions(md,data,p-0x200,p)
+        starts=[i.address for i in win if i.mnemonic=="sub" and i.op_str=="sp, sp, #0xc0"]
+        assert starts,(model,hex(p))
+        start=starts[-1]
+        print("MOVEMENT_PRODUCER",model,hex(op),hex(start),"refs",json.dumps([hex(x) for x in refs(start)]),flush=True)
+        dump(md,data,start,p+12,model+" ordinary producer "+hex(op))
+        for caller in refs(start)[:16]:
+            dump(md,data,caller-0x80,caller+0x40,model+" producer caller "+hex(op)+" "+hex(caller))
+        literal=struct.pack("<Q",start)
+        hits=[]
+        off=data.find(literal)
+        while off>=0:
+            hits.append(hex(off));off=data.find(literal,off+1)
+        print("PRODUCER_POINTERS",model,hex(op),json.dumps(hits),flush=True)
