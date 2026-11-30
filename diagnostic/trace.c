@@ -53,7 +53,8 @@ __attribute__((used,section(".text.rx"))) void trace_rx(void){
    if(T->armed==1){n=T->pre++;slot=n?1:0;}
    else{
     n=T->post++;
-    slot=2+(n<3?n:3+(n%3));
+    if(n<3)slot=2+n;
+    else{unsigned ring=T->reserved[0];slot=5+ring;T->reserved[0]=(ring==2)?0:ring+1;}
     if(previous==16)T->post_exact++;
     else if(previous==18)T->post_search++;
     else T->post_other++;

@@ -31,6 +31,10 @@ jobs:
       - name: Verify specimens
         working-directory: private-inputs/specimens
         run: sha256sum --check SHA256SUMS
+      - name: Install pinned-target ARM toolchain utilities
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lld llvm
       - name: Compile source and verify flash bounds
         run: |
           p=private-inputs/specimens
