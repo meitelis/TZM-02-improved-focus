@@ -59,3 +59,45 @@ def trace_flow(data,hits,model):
     fr=movwide_refs(words,field)
     print("FIELD_TABLE_CANDIDATE",model,hex(field),json.dumps([hex(p) for p in fr]),flush=True)
     for p in fr[:12]:dump(md,data,p-16,p+0x60,model+" field candidate "+hex(p))
+
+    # Verified field getter uses 40-byte records and selects buffer and
+    # offset by lens kind. Enumerate plausible rows, without treating
+    # the upper bound as a proven table length.
+    fileoff=field-delta-BASE
+    found=[]
+    invalid=0
+    for i in range(1200):
+        mode,b1,o1,b2,o2,reserved,fn,arg,pad=struct.unpack_from("<6IQ2I",data,fileoff+i*40)
+        plausible=mode<=2 and b1<=15 and b2<=15 and o1<=0x10000 and o2<=0x10000 and BASE<=fn<BASE+len(data) and fn%4==0
+        if not plausible:
+            invalid+=1
+            if invalid>=8:break
+            continue
+        invalid=0
+        if b1==9 or b2==9:
+            found.append(dict(id=i,mode=mode,b1=b1,o1=o1,b2=b2,o2=o2,fn=hex(fn),arg=arg))
+    print("OBJECT9_FIELDS",model,json.dumps(found),flush=True)
+    field_get=getter+0x14ec
+    field_calls=refs(field_get)
+    ids={f["id"] for f in found}
+    selected=[]
+    for p in field_calls:
+        ins=instructions(md,data,p-24,p+4)
+        for k in reversed(ins[:-1]):
+            if k.mnemonic=="mov" and k.op_str.startswith("w0, #"):
+                try:id=int(k.op_str.split("#")[1],0)
+                except ValueError:break
+                if id in ids:selected.append((id,p))
+                break
+    print("FIELD_CALLS",model,len(field_calls),json.dumps([(i,hex(p)) for i,p in selected]),flush=True)
+    for i,p in selected[:50]:dump(md,data,p-24,p+64,model+" field "+str(i)+" caller "+hex(p))
+    for fn in sorted({int(f["fn"],16) for f in found}):
+        dump(md,data,fn,fn+0x50,model+" object9 field decoder",True)
+    # Inspect the request constructor and its generic builder dispatch.
+    for off,label in ((0x96c,"request constructor region"),(0xf68,"builder dispatch"),
+                      (0x1008,"ordinary parser dispatch"),(0x1068,"special parser")):
+        p=getter+off
+        print("REQUEST_REFS",model,label,hex(p),json.dumps([hex(x) for x in refs(p)]),flush=True)
+    dump(md,data,getter+0x74c,getter+0xa70,model+" request constructor")
+    dump(md,data,(0x41087540 if model.startswith("Z_9") else 0x41081aec),
+         (0x41087640 if model.startswith("Z_9") else 0x41081bec),model+" special caller context")
