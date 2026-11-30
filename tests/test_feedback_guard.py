@@ -18,8 +18,8 @@ def run(backup,stock,reference,bundle):
     assert dock.digest(candidate)==spec["image_sha256"]
     sys.modules.pop("build",None)
     sys.path.insert(0,str(reference/"trace"))
-    from test_v6_subset import Firmware,RAM,SAMPLE,TARGET,REFERENCE,PENDING,ENABLED,LATCH,AGE
     from test_recovery import raw,tap,MODE18,EXTEND
+    from test_v6_subset import Firmware,RAM,SAMPLE,TARGET,REFERENCE,PENDING,ENABLED,LATCH,AGE
     from test_relocated_install import Dock
     from isolate_retry import state
     cal=(backup/"calibration.bin").read_bytes()
