@@ -31,9 +31,11 @@ static void copy(volatile uint8_t *d,const volatile uint8_t *s,unsigned n){
  for(unsigned i=0;i<n;i++)d[i]=s[i];
 }
 static unsigned movement_header(void){
- if(U8(RX)!=0x55||U8(RX+2)!=1||U8(RX+3)!=0x7e||U8(RX+6))return 0;
- unsigned h=U8(RX+4),w=U8(RX+5);
- if(!((h==2&&w==7)||(h==3&&w==8)||(h==6&&w==6)))return 0;
+ /* RX is word aligned; exact little-endian header shape. */
+ if((U32(RX)&0xffff00ffu)!=0x7e010055u)return 0;
+ unsigned h=U32(RX+4)&0xffffffu;
+ if(h!=0x702u&&h!=0x803u&&h!=0x606u)return 0;
+ unsigned w=h>>8;
  unsigned sum=0;for(unsigned i=0;i<8;i++)sum+=U8(RX+i);
  return (sum&255)?0:2*w+2;
 }
@@ -71,7 +73,9 @@ __attribute__((used,section(".text.rx"))) void trace_rx(void){
  ((void(*)(void))0x55e5)();
  if(T->slot){
   volatile struct event *e=&T->events[T->slot-1];
-  e->target=U16(M+20);e->flags=active();T->slot=0;
+  e->target=U16(M+20);e->flags=active();
+  if(T->armed==2&&!e->stages)T->reserved[2]++;
+  T->slot=0;
  }
  if(T->next&&!T->header_stage){T->next=0;T->orphan++;}
 }

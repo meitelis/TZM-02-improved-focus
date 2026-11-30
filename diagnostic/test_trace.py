@@ -46,7 +46,9 @@ both(lambda m:stop(m,6653));both(service)
 assert b.get(RAM+8,4)==2 and capture(b)["status"]=="erased"
 both(lambda m:m.send())
 for i in range(9):
-    both(lambda m:raw(m,header(0x37e,18)));both(lambda m:raw(m,search))
+    # One omitted synthetic movement-like block selects the stock no-stage path.
+    data=frame("550708100200004d15ff3f6d",18) if i==4 else search
+    both(lambda m:raw(m,header(0x37e,18)));both(lambda m:raw(m,data))
     both(lambda m:stop(m,6653));both(service)
     both(lambda m:m.send())
     assert capture(b)["status"]=="erased"
@@ -57,6 +59,7 @@ result=capture(b)
 assert result["status"]=="valid",result
 assert result["before_stop_count"]==1 and result["after_stop_count"]==10
 assert result["post_precise"]==1 and result["post_endpoint"]==9 and result["omitted_movement_records"]==4
+assert result["post_no_staged_reply"]==1 and result["staging_calls"]==10
 assert result["events"][0]["request"]==search.hex()
 assert result["events"][-1]["request"]==precise.hex()
 assert all(e["staged_length"]==6 and e["staging_calls"]==1 for e in result["events"])
