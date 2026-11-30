@@ -105,3 +105,57 @@ def consumers(data, model, field_get, refs, base):
         for k in md.disasm(data[start:end],base+start):
             print("IDENT_CONSUMER_ASM",model,field_id,hex(address),hex(k.address),k.mnemonic,k.op_str,flush=True)
     print("IDENT_CONSUMER_COUNTS",model,len(all_refs),json.dumps(counts),flush=True)
+
+
+def counter_replay(data, model, lens_kind, frame, parser, getter, bank,
+                   src, call, write, cpu, base):
+    """Execute the actual field-24 gated counter; event meaning is unknown."""
+    import struct
+    entry, counter = ((0x41085abc,0xa048540f8) if model.startswith("Z_9")
+                      else (0x41080068,0xa045b6ac0))
+    md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
+    ins=list(md.disasm(data[entry-base:entry-base+0x50],entry))
+    assert ins[0].mnemonic=="cmp" and ins[0].op_str=="w0, #7"
+    assert ins[4].mnemonic=="bl" and int(ins[4].op_str[1:],16)==getter+0x14ec
+    # Independently reconstruct the address from the four MOV/MOVK
+    # instructions at entry+0x1c, rather than trusting a RAM label.
+    addr=0
+    for i,k in enumerate(ins[7:11]):
+        assert k.mnemonic==("mov" if i==0 else "movk") and k.op_str.startswith("x8, #")
+        args=k.op_str.split(", ")
+        value=int(args[1][1:],0)
+        shift=int(args[2].split("#")[1],0) if len(args)>2 else 0
+        addr|=value<<shift
+    assert addr==counter
+    page=entry&~4095
+    write(page,data[page-base:page-base+0x2000])
+    # Explicit fixture initialization, no implied real camera state.
+    write(counter-1,b"\xaa\x00\x55")
+    selector=bank+4
+    total=0
+    try:
+        for enabled in (0,1):
+            p=bytearray(frame)
+            p[9]=(p[9]&0x7f)|(enabled<<7)
+            p[-1]=-sum(p[:-1])&255
+            verify_frame(p,28)
+            write(selector,struct.pack("<I",0))
+            write(src,p);call(parser,src)
+            write(selector,struct.pack("<I",1))
+            assert call(getter+0x14ec,24)==enabled
+            for event in (0,6,7,8,255):
+                for old in range(256):
+                    write(counter-1,bytes((0xaa,old,0x55)))
+                    result=call(entry,event)
+                    new=(old+1)&255 if enabled and event==7 else old
+                    expected=int(enabled and event==7 and new>10)
+                    assert result==expected,(model,lens_kind,enabled,event,old,result,expected)
+                    assert bytes(cpu.mem_read(counter-1,3))==bytes((0xaa,new,0x55))
+                    total+=1
+    finally:
+        write(counter-1,b"\0"*3)
+        write(selector,struct.pack("<I",0))
+        write(src,frame);call(parser,src)
+        write(selector,struct.pack("<I",1))
+    print("IDENT_FIELD24_COUNTER_PASS",model,lens_kind,total,hex(entry),hex(counter),
+          "input7 gate, modulo256 count, threshold greater than10",flush=True)

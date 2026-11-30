@@ -1,7 +1,7 @@
 """Replay the actual stock TZM identification frames on both body versions."""
 import json
 import struct
-from capability_audit import verify_frame, sweep
+from capability_audit import verify_frame, sweep, counter_replay
 from body_xrefs import BASE
 
 FRAMES={
@@ -72,6 +72,7 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
             print("IDENT_BIT_SWEEP",model,json.dumps(changes),flush=True)
         assert vals=={i:(1 if i==24 else 128 if i==51 else 0) for i in ids},(model,lens_kind,vals)
         sweep(model,lens_kind,FRAMES[0x10],parsers[0x10],getter,bank,src,call,write,cpu)
+        counter_replay(data,model,lens_kind,FRAMES[0x10],parsers[0x10],getter,bank,src,call,write,cpu,BASE)
         print("IDENT_BODY_FIELDS",model,lens_kind,json.dumps(vals),flush=True)
         # The separate selector must not switch object 9 movement banks.
         write(bank+4,struct.pack("<I",0))
