@@ -113,3 +113,6 @@ def trace_flow(data,hits,model):
             dump(md,data,p-0x90,p+0x70,model+" movement request caller "+hex(p))
     from body_replay import replay
     replay(data,model,records,getter,delta,table,field,found)
+
+    from body_upstream import investigate
+    investigate(data,model,getter,delta,table,field,refs)
