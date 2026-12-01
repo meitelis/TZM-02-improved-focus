@@ -2,7 +2,7 @@ name: Logged service-guard experiment
 on:
   push:
     branches: [nikon-protocol-research]
-    paths: ['experiment/**','.github/workflows/experiment.yml']
+    paths: ['experiment/**','release/logged-service-guard.json','.github/workflows/experiment.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,3 +48,17 @@ jobs:
         with:
           name: experiment-manifest
           path: /tmp/experiment.json
+      - name: Verify released payload and guarded installer
+        if: ${{ hashFiles('release/logged-service-guard.json') != '' }}
+        run: |
+          p=private-inputs/specimens
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          built=json.loads(Path('/tmp/experiment.json').read_text())
+          released=json.loads(Path('release/logged-service-guard.json').read_text())
+          assert all(built[k]==released[k] for k in ('format','code','code_sha256','symbols','image_sha256'))
+          print('PASS byte-exact experimental release')
+          PY
+          python experiment/install_experiment.py --backup "$p/TZM02-backup-20261126-165713" --stock "$p/TZM-02-VER-1-3-0.bin" --check-image
+          python experiment/test_installer.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin" reference
