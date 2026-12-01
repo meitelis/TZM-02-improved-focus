@@ -2,7 +2,7 @@ name: Upper flash HAL feasibility
 on:
   push:
     branches: [nikon-protocol-research]
-    paths: ['research/upper_flash_hal.py','.github/workflows/upper-flash-hal.yml']
+    paths: ['research/upper_flash_hal.py','research/upper_flash_primitive.py','.github/workflows/upper-flash-hal.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,3 +35,7 @@ jobs:
         run: |
           p=private-inputs/specimens
           python research/upper_flash_hal.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin" reference
+      - name: Replay actual physical NVM primitive instructions
+        run: |
+          p=private-inputs/specimens
+          python research/upper_flash_primitive.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin" reference
