@@ -12,8 +12,11 @@ from build_probe import EXPECTED
 
 BUNDLES = {"early2": ("early2.json","4d28fe187f96e7bbbd8bd6dc506ee428c6e615bed883ada5086e41e9313953ea"),
            "clear": ("early2-clear.json","d3b9937608c02fe523e1bdecfb58a6cd4e94dd913ade685cc245c94ebf420ecd")}
-# Full 128 KiB dual readback reported by the owner after the physical write.
-WRITE_PATTERN_SHA = "388b4e7c215d85495feb82152773b578afc18aff1c5d5ea2d356328bdb6cc268"
+# Full physical readbacks with the original 256-byte pattern still in row zero.
+PROBE_PATTERN_SHA = {
+    "probe-write": "388b4e7c215d85495feb82152773b578afc18aff1c5d5ea2d356328bdb6cc268",
+    "probe-clear": "ae42bc2972357d844ff1240846bf0ca834ddf200052d7a030d1e0bc150e2fa5d",
+}
 
 def load(backup, stock, original):
     prefix, images = firmware.images(backup, stock)
@@ -42,9 +45,12 @@ def classify(live, original, images):
     if name is None:
         raise ValueError("unknown installed image")
     journal=live[START:START+SIZE]
-    if name == "probe-write" and dock.digest(live) != WRITE_PATTERN_SHA:
-        raise ValueError("write probe differs from the verified full write-pattern readback")
-    if name in ("early-arrival","stock","probe-clear") and journal!=b"\xff"*SIZE:
+    if name in PROBE_PATTERN_SHA:
+        if name == "probe-clear" and journal == b"\xff"*SIZE:
+            return name,journal
+        if dock.digest(live) != PROBE_PATTERN_SHA[name]:
+            raise ValueError(f"{name} differs from its verified full probe-pattern readback")
+    if name in ("early-arrival","stock") and journal!=b"\xff"*SIZE:
         raise ValueError("expected an erased journal on this image")
     return name,journal
 

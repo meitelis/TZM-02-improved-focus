@@ -35,9 +35,11 @@ def run(specimens):
                 manage.main()
                 if not answer: prompt.assert_not_called()
         write_probe=prefix+images["probe-write"]+PATTERN+full[manage.START+len(PATTERN):]
-        assert manage.dock.digest(write_probe)==manage.WRITE_PATTERN_SHA
+        assert manage.dock.digest(write_probe)==manage.PROBE_PATTERN_SHA["probe-write"]
         clear_probe=prefix+images["probe-clear"]+full[manage.START:]
-        for source in (write_probe,clear_probe):
+        clear_with_pattern=prefix+images["probe-clear"]+write_probe[manage.START:]
+        assert manage.dock.digest(clear_with_pattern)==manage.PROBE_PATTERN_SHA["probe-clear"]
+        for source in (write_probe,clear_probe,clear_with_pattern):
             probe=Dock(source)
             invoke(probe,"--install",answer="INSTALL")
             assert probe.writes==701
@@ -45,7 +47,8 @@ def run(specimens):
         assert manage.decode(write_probe[manage.START:manage.START+manage.SIZE])==[{"row":0,"status":"probe_pattern"}]
         for source,offset in ((write_probe,0x5000),(write_probe,manage.START),
                               (write_probe,manage.START+256),(write_probe,0x1ffff),
-                              (clear_probe,manage.START)):
+                              (clear_probe,manage.START),(clear_with_pattern,manage.START),
+                              (clear_with_pattern,manage.START+256),(clear_with_pattern,0x1ffff)):
             probe=Dock(source)
             probe.flash[offset]^=1
             try: invoke(probe,"--install")
