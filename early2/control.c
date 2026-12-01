@@ -32,7 +32,9 @@ _Static_assert(0x1004+sizeof(struct state)<=0x1300, "qualified RAM extent");
 static int active(void) { return ENABLED || PENDING; }
 
 static void record(unsigned kind) {
-    if (S->failed || S->cursor >= ROWS) return;
+    /* A pending row thus proves that the communication gate was seen open
+       before the subsequent quiet window, as on the physical row probe. */
+    if (!U8(RAM+0x82c) || S->failed || S->cursor >= ROWS) return;
     unsigned i = S->row.count;
     if (i==8) {
         i=7; /* Keep the first seven and the latest event. */

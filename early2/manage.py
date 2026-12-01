@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT/"upper_probe"))
 from install_probe import read_all
 from build_probe import EXPECTED
 
-BUNDLES = {"early2": ("early2.json","12967bc632f26c08b15efd3f8a7bc48095127ef79a6093663bade9297a27f096"),
+BUNDLES = {"early2": ("early2.json","4d28fe187f96e7bbbd8bd6dc506ee428c6e615bed883ada5086e41e9313953ea"),
            "clear": ("early2-clear.json","d3b9937608c02fe523e1bdecfb58a6cd4e94dd913ade685cc245c94ebf420ecd")}
 
 def load(backup, stock, original):

@@ -141,6 +141,37 @@ def qualify(specimens, reference, manifest):
     assert e["staged_prefix"] in [r[:8].hex() for r in replies[1]] and e["staged_length"]
     print("PASS captured Z9 search request, staged reply, endpoint and measured position")
 
+    m=Device()
+    m.command(1200)
+    m.at(1204)
+    m.refresh()
+    m.motor_off()
+    m.command(400)
+    m.tick()
+    assert m.get(ENABLED) and m.motor_output()<0
+    m.put(RAM+0x748,8190,2)
+    m.put(REFERENCE,10000,2)
+    m.put(RAM+0x754,0,4)
+    m.put(RAM+0x830,1)
+    m.service()
+    m.motor_off()
+    assert not m.get(PENDING) and not m.get(LATCH) and not m.get(RAM+0x7a8,4)
+    parked=[Device(im) for im in (images["early-arrival"],candidate)]
+    for model in parked:
+        model.put(RAM+0x834,1)
+    for _ in range(52):
+        for model in parked:
+            model.packet(0x5101)
+        assert parked[0].motor_output()==parked[1].motor_output()
+        assert parked[0].get(TARGET,2)==parked[1].get(TARGET,2)
+    print("PASS retarget during settling, due-service invalid cache and parking sequence")
+
+    m=Device()
+    m.put(RAM+0x82c,0)
+    m.call(spec["entries"]["request"] & ~1,300)
+    m.call(0x8a94)
+    m.quiet(20)
+    assert not m.ops
     for addr,val,n in ((0x20000c0c,0,4),(0x41004008,0,4),(0x41004020,0xfbff,2),
                        (0x41004014,0,1),(0x41004018,4,2)):
         m=Device()
