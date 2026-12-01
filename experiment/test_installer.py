@@ -6,7 +6,7 @@ from build_trace import ROOT,LOG,END,SIZE,sha
 import dock
 import install_experiment as inst
 
-backup,stock,reference=map(Path,sys.argv[1:])
+backup,stock,reference=(Path(p).resolve() for p in sys.argv[1:])
 prefix,known,image,legacy=inst.load(backup,stock)
 sys.path.insert(0,str(reference.resolve()/"trace"))
 from test_relocated_install import Dock
