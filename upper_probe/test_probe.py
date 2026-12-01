@@ -1,7 +1,7 @@
 """Actual compiled probe plus real row-loop replay, mocked NVM operations."""
 import json,sys
 from pathlib import Path
-from build import ROOT,ROW,CAPACITY,PATTERN,apply,base_images,sha
+from build_probe import ROOT,ROW,CAPACITY,PATTERN,apply,base_images,sha
 import dock
 backup,stock,reference,bundle=(Path(p).resolve() for p in sys.argv[1:])
 sys.path.insert(0,str(reference/"trace"))

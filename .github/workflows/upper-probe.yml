@@ -38,7 +38,7 @@ jobs:
       - name: Build exact isolated probes
         run: |
           p=private-inputs/specimens
-          python upper_probe/build.py --backup "$p/TZM02-backup-20261126-165713" --stock "$p/TZM-02-VER-1-3-0.bin" --bundle /tmp/upper-probe.json
+          python upper_probe/build_probe.py --backup "$p/TZM02-backup-20261126-165713" --stock "$p/TZM-02-VER-1-3-0.bin" --bundle /tmp/upper-probe.json
       - name: Instruction replay and no-op guards
         run: |
           p=private-inputs/specimens
@@ -55,7 +55,7 @@ jobs:
           import json,sys
           from pathlib import Path
           sys.path.insert(0,"upper_probe")
-          from build import base_images
+          from build_probe import base_images
           assert json.loads(Path("/tmp/upper-probe.json").read_text())==json.loads(Path("release/upper-probe.json").read_text())
           p=Path("private-inputs/specimens")
           _,_,full=base_images(p/"TZM02-backup-20261126-165713",p/"TZM-02-VER-1-3-0.bin")

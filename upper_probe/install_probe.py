@@ -6,7 +6,7 @@ the separate camera-powered probes, never by USB.
 """
 import argparse,json,sys
 from pathlib import Path
-from build import ROOT,ROW,CAPACITY,PATTERN,EXPECTED,base_images,apply,sha
+from build_probe import ROOT,ROW,CAPACITY,PATTERN,EXPECTED,base_images,apply,sha
 import dock
 from install import DEFAULT_BACKUP,DEFAULT_STOCK
 sys.path.insert(0,str(ROOT/"research"))

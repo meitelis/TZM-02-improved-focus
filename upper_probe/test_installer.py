@@ -3,7 +3,7 @@ import contextlib,io,json,struct,sys,types
 from pathlib import Path
 from unittest.mock import patch
 import install_probe as p
-from build import ROW,CAPACITY,PATTERN,base_images
+from build_probe import ROW,CAPACITY,PATTERN,base_images
 import dock
 backup,stock,dump=(Path(x).resolve() for x in sys.argv[1:])
 prefix,images,original=p.load(backup,stock,dump.read_bytes())
