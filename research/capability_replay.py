@@ -87,6 +87,68 @@ def kind_reference_candidates(data,model,kind):
         dump(md,data,max(BASE,p-32),min(BASE+len(data),p+100),
              model+" kind-address candidate "+hex(p))
 
+
+def classification_replay(data,model,getter,src,call,write,cpu,kind):
+    """Execute the actual classifier and setter with an injected RX pointer.
+
+    The buffer-provider call alone is intercepted; no claim that its real
+    producer is command 0010 or that either numeric kind means FTZ/native.
+    """
+    import numpy as np
+    from unicorn import UC_HOOK_CODE
+    from unicorn.arm64_const import UC_ARM64_REG_X0,UC_ARM64_REG_LR,UC_ARM64_REG_PC
+    from capstone import Cs,CS_ARCH_ARM64,CS_MODE_ARM
+    from body_xrefs import branch_index,dump
+    entry=getter+0x110c
+    provider=getter-0x184
+    setter=getter-0x830
+    alias=getter+0xbbc
+    md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
+    ins=list(md.disasm(data[entry-BASE:entry-BASE+28],entry))
+    assert [(i.mnemonic,i.op_str) for i in ins]==[
+        ("str","x30, [sp, #-0x10]!"),("bl","#"+hex(provider)),
+        ("ldrb","w8, [x0, #9]"),("mov","w9, #2"),
+        ("sub","w0, w9, w8, lsr #7"),("ldr","x30, [sp], #0x10"),
+        ("b","#"+hex(setter))],(model,[(i.mnemonic,i.op_str) for i in ins])
+    # Inspect the real provider and incoming callers. Do not equate
+    # the injected pointer with the real provider's ownership.
+    dump(md,data,provider,provider+0x70,model+" kind RX provider",True)
+    dump(md,data,setter,setter+0x30,model+" kind setter",True)
+    words=np.frombuffer(data[:len(data)//4*4],dtype="<u4")
+    a,b=branch_index(words)
+    for target in (entry,alias,setter,provider):
+        sites=a[b==target].tolist()
+        print("IDENT_CLASSIFIER_CALLERS",model,hex(target),len(sites),
+              json.dumps([hex(p) for p in sites]),flush=True)
+        for p in sites[:30]:
+            dump(md,data,p-40,p+48,model+" classifier caller "+hex(p))
+    # Execute original classifier/real setter; only substitute the provider
+    # return value at its call boundary. Count invocations to detect bypass.
+    calls=0
+    def injected_provider(uc,address,size,user_data):
+        nonlocal calls
+        calls+=1
+        uc.reg_write(UC_ARM64_REG_X0,src)
+        uc.reg_write(UC_ARM64_REG_PC,uc.reg_read(UC_ARM64_REG_LR))
+    old=bytes(cpu.mem_read(kind,4))
+    hook=cpu.hook_add(UC_HOOK_CODE,injected_provider,begin=provider,end=provider)
+    try:
+        for initial in (1,2):
+            for value in range(256):
+                p=bytearray(FRAMES[0x10])
+                p[9]=value
+                p[-1]=-sum(p[:-1])&255
+                write(src,p)
+                write(kind,struct.pack("<I",initial))
+                call(entry)
+                assert bytes(cpu.mem_read(kind,4))==struct.pack("<I",2-(value>>7)),(model,value,initial)
+        assert calls==512,(model,calls)
+    finally:
+        cpu.hook_del(hook)
+        write(kind,old)
+    print("IDENT_CLASSIFIER_REPLAY_PASS",model,hex(entry),hex(setter),
+          "512 cases; provider pointer injected; wire origin unknown",flush=True)
+
 def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
     off=table-delta-BASE
     parsers={struct.unpack_from("<H",data,off+i*48)[0]:struct.unpack_from("<Q",data,off+i*48+32)[0] for i in (0,1)}
@@ -162,5 +224,6 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
         write(bank+4,struct.pack("<I",1))
         assert call(getter+0x39c,obj_id)==obj
         write(bank,struct.pack("<II",0,0))
+    classification_replay(data,model,getter,src,call,write,cpu,kind)
     kind_reference_candidates(data,model,kind)
     print("IDENT_BODY_REPLAY_PASS",model,flush=True)
