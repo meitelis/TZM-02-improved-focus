@@ -1,5 +1,6 @@
 """Decode complete Early Arrival 2.0 journal rows and identify interrupted writes."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import struct
@@ -21,6 +22,9 @@ def decode(data):
         if row == ERASED:
             continue
         index = offset//ROW
+        if index == 0 and hashlib.sha256(row).hexdigest() == "c25abc9ea72be25f56adcfe40b2e6e469943bd7b85f340beb051bc79a3d9e76b":
+            rows.append({"row": 0, "status": "probe_pattern"})
+            continue
         magic, digest, seq, session, count, omitted = HEADER.unpack_from(row)
         h = 2166136261
         for i, (word,) in enumerate(struct.iter_unpack("<I", row)):

@@ -7,6 +7,7 @@ import tempfile
 import types
 from unittest.mock import patch
 import manage
+from build_probe import PATTERN
 from mock_dock import Dock
 
 def run(specimens):
@@ -33,6 +34,25 @@ def run(specimens):
                   patch("builtins.input",return_value=answer) as prompt,contextlib.redirect_stdout(io.StringIO())):
                 manage.main()
                 if not answer: prompt.assert_not_called()
+        write_probe=prefix+images["probe-write"]+PATTERN+full[manage.START+len(PATTERN):]
+        assert manage.dock.digest(write_probe)==manage.WRITE_PATTERN_SHA
+        clear_probe=prefix+images["probe-clear"]+full[manage.START:]
+        for source in (write_probe,clear_probe):
+            probe=Dock(source)
+            invoke(probe,"--install",answer="INSTALL")
+            assert probe.writes==701
+            assert bytes(probe.flash)==prefix+images["early2"]+source[manage.START:]
+        assert manage.decode(write_probe[manage.START:manage.START+manage.SIZE])==[{"row":0,"status":"probe_pattern"}]
+        for source,offset in ((write_probe,0x5000),(write_probe,manage.START),
+                              (write_probe,manage.START+256),(write_probe,0x1ffff),
+                              (clear_probe,manage.START)):
+            probe=Dock(source)
+            probe.flash[offset]^=1
+            try: invoke(probe,"--install")
+            except ValueError: pass
+            else: raise AssertionError(f"unrecognized probe data at {offset:#x}")
+            assert probe.writes==0
+        print("PASS direct probe upgrades, marker preservation, and altered readback refusal")
         d=Dock(full)
         invoke(d,"--install",answer="cancel")
         assert d.writes==0

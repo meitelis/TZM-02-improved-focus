@@ -7,11 +7,13 @@ from build_candidate import ROOT, apply, dock, firmware
 from journal import START, SIZE, decode
 from install import DEFAULT_BACKUP, DEFAULT_STOCK
 sys.path.insert(0, str(ROOT/"upper_probe"))
-from install_probe import read_all
+from install_probe import load as load_probe, read_all
 from build_probe import EXPECTED
 
 BUNDLES = {"early2": ("early2.json","4d28fe187f96e7bbbd8bd6dc506ee428c6e615bed883ada5086e41e9313953ea"),
            "clear": ("early2-clear.json","d3b9937608c02fe523e1bdecfb58a6cd4e94dd913ade685cc245c94ebf420ecd")}
+# Full 128 KiB dual readback reported by the owner after the physical write.
+WRITE_PATTERN_SHA = "388b4e7c215d85495feb82152773b578afc18aff1c5d5ea2d356328bdb6cc268"
 
 def load(backup, stock, original):
     prefix, images = firmware.images(backup, stock)
@@ -25,6 +27,9 @@ def load(backup, stock, original):
             raise ValueError("pinned patch digest mismatch")
         images[name]=image
     del images["v2"]
+    _, probes, _ = load_probe(backup, stock, original)
+    images["probe-write"] = probes["write"]
+    images["probe-clear"] = probes["clear"]
     return prefix, images
 
 def classify(live, original, images):
@@ -35,14 +40,20 @@ def classify(live, original, images):
     image=live[dock.APP:dock.READ_END]
     name=next((k for k,v in images.items() if v==image),None)
     if name is None:
-        raise ValueError("unknown installed image or upper-row probe still installed")
+        raise ValueError("unknown installed image")
     journal=live[START:START+SIZE]
-    if name in ("early-arrival","stock") and journal!=b"\xff"*SIZE:
-        raise ValueError("unexpected occupied upper flash on baseline")
+    if name == "probe-write" and dock.digest(live) != WRITE_PATTERN_SHA:
+        raise ValueError("write probe differs from the verified full write-pattern readback")
+    if name in ("early-arrival","stock","probe-clear") and journal!=b"\xff"*SIZE:
+        raise ValueError("expected an erased journal on this image")
     return name,journal
 
 def choose(name, journal, action):
     empty=journal==b"\xff"*SIZE
+    if name in ("probe-write","probe-clear"):
+        if action=="install":
+            return "early2"
+        raise ValueError("use --install for a direct upgrade from the recognized probe")
     if action=="install" and name in ("stock","early-arrival","early2","clear") and (name=="early2" or empty):
         return "early2"
     if action=="reinstall" and name=="early2":

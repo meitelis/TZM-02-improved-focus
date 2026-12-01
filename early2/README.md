@@ -6,7 +6,7 @@ The integrated code validates raw encoder feedback at arrival, request and due s
 
 ## Device and checkout
 
-The owner's full backup has SHA-256 `cc40ad065187dfe035f4b18194b7da37984bf2adf040044e49839ae0727527e7`. The physical one-row probe produced the expected pattern at 0x14000 with unchanged surrounding bytes. Before installing this candidate, complete the probe's clear stage and verify restoration to the original hash. The existing [probe instructions](../upper_probe/README.md) include all confirmation phrases. A unit still running either probe fails this installer's recognition check. Require passing CI at the selected commit. The user performs the physical steps.
+The owner's full backup has SHA-256 `cc40ad065187dfe035f4b18194b7da37984bf2adf040044e49839ae0727527e7`. Use `--install` directly from the verified `write pattern` state. The installer checks the complete physical readback against SHA-256 `388b4e7c215d85495feb82152773b578afc18aff1c5d5ea2d356328bdb6cc268`, preserves row zero, and verifies all 128 KiB after programming. The logger skips the marker, leaving 127 rows for autofocus data. Extraction labels row zero `probe_pattern`. A clear probe with a verified erased journal also supports direct installation and has all 128 rows available. The upper-row erase and full rollback on this physical unit remain unverified until performed.
 
 From the existing PowerShell checkout containing the restored specimens:
 
