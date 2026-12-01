@@ -58,16 +58,16 @@ for _ in range(3):both(service)
 result=capture(b)
 assert result["status"]=="valid",result
 assert result["before_stop_count"]==2 and result["after_stop_count"]==10
-assert result["post_precise"]==1 and result["post_endpoint"]==9 and result["omitted_movement_records"]==7
+assert result["post_precise"]==1 and result["post_endpoint"]==9 and result["omitted_movement_records"]==8
 assert result["post_no_staged_reply"]==1 and result["post_with_staged_reply"]==9
 assert result["events"][0]["request"]==precise.hex() and result["events"][1]["request"]==search.hex()
 assert result["events"][-1]["request"]==precise.hex()
 assert all(e["staged_length"]==6 and e["staging_calls_minimum"]==1 for e in result["events"])
 assert result["events"][1]["staged_reply"]=="55000d00009e"
 assert result["events"][-1]["staged_reply"]=="55000b0000a0"
-assert result["periodic_calls"]==11 and result["endpoint_position"]==6653
-assert len(b.ops)==10 and not a.ops
-both(service);assert len(b.ops)==10
+assert result["periodic_calls"]==11 and result["marker_position"]==6653
+assert len(b.ops)==5 and not a.ops
+both(service);assert len(b.ops)==5
 print("EXPERIMENT_RECOVERY_PASS",json.dumps(result),flush=True)
 # No recovery: capture must persist even with no subsequent commands.
 a,b,both=pair()
@@ -75,7 +75,7 @@ both(lambda m:raw(m,header(0x37e,18)));both(lambda m:raw(m,search))
 both(lambda m:stop(m,6653));both(service);both(lambda m:m.send())
 for i in range(200):both(service)
 r=capture(b);assert r["status"]=="valid" and r["after_stop_count"]==0 and r["idle_service_ticks"]==200
-assert len(b.ops)==10 and not a.ops
+assert len(b.ops)==5 and not a.ops
 bad=bytearray(b.cpu.mem_read(LOG,SIZE));bad[-1]^=1
 try:decode(bad)
 except ValueError:pass
@@ -97,12 +97,12 @@ a,b,both=pair()
 both(lambda m:raw(m,header(0x37e,18)));both(lambda m:raw(m,search))
 both(lambda m:stop(m,6653));both(service)
 both(lambda m:raw(m,header(0x27e,16)));both(lambda m:raw(m,precise))
-b.put(RAM+112,399,4)
+b.put(RAM+88,399,4)
 both(service)
 assert not b.ops and b.get(ENABLED)
 both(lambda m:stop(m,3548));both(service)
 assert capture(b)["status"]=="valid" and capture(b)["post_service_ticks"]==401
-assert len(b.ops)==10 and not a.ops
+assert len(b.ops)==5 and not a.ops
 
 # Direct service guard: invalid cached normalized feedback, due and report
 # gate set, while the actual stock motor is pending. Do not refresh through
@@ -117,10 +117,10 @@ service(m)
 m.motor_off()
 assert not m.get(PENDING) and not m.get(ENABLED)
 assert not m.get(0x2000076c) and not m.get(0x200007a8,4)
-assert m.get(RAM+116,4)==1 and m.get(RAM+8,4)==2
+assert m.get(RAM+92,4)==1 and m.get(RAM+8,4)==2
 assert m.get(RAM+SIZE)==1
 # Force the bounded save deadline, then keep the service gate valid.
-m.put(RAM+112,399,4)
+m.put(RAM+88,399,4)
 m.at(2115);m.refresh();m.put(0x2000082c,1)
 service(m)
 r=capture(m)

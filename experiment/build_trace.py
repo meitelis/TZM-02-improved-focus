@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import dock,firmware
 START=0xf900
-LOG=0xfdc0
+LOG=0xfe00
 END=0xff00
 SIZE=END-LOG
 RAM=0x20001000
@@ -43,23 +43,24 @@ def apply(stock,bundle):
     return bytes(out)
 def checksum(raw):
     h=2166136261
-    for i,w in enumerate(struct.unpack("<80I",raw)):
+    for i,w in enumerate(struct.unpack("<64I",raw)):
         if i!=3:h=((h^w)*16777619)&0xffffffff
     return h
 def decode(raw):
     if len(raw)!=SIZE:raise ValueError("wrong log size")
     if raw==b"\xff"*SIZE:return {"status":"erased"}
-    a=struct.unpack_from("<20I4H",raw)
+    a=struct.unpack_from("<19I2H",raw)
     magic,version,armed,hash_,done,pre,post,rx_count,periodic,*rest=a
     headers=rest[:3]
-    orphan,stage_total,idle,next_,slot,exact,search,other=rest[3:11]
-    ep_pos,ep_target,stop_pos,stop_target=rest[11:]
+    orphan,stage_total,idle,next_,slot,exact,search=rest[3:10]
+    other=post-exact-search
+    ep_pos,ep_target=rest[10:]
     if magic!=0x374d5a54 or version!=2 or armed!=2 or done!=1 or hash_!=checksum(raw) or slot or next_ not in (0,14,16,18):
         raise ValueError("invalid or incomplete capture")
-    if exact+search+other!=post or stage_total>post or pre+post>rx_count or sum(headers)<post-1:raise ValueError("invalid counters")
+    if other<0 or stage_total>post or pre+post>rx_count or sum(headers)<post-1:raise ValueError("invalid counters")
     retained=[]
     def record(seq,i,period):
-        r=struct.unpack_from("<18s8s5H4B",raw,120+40*i)
+        r=struct.unpack_from("<18s8s5H4B",raw,96+40*i)
         request,reply,pos,target,ref,phase,txlen,rawlen,mode,stages,flags=r
         if rawlen not in (14,16,18) or phase>=2000 or stages>2 or (not stages and txlen):
             raise ValueError("invalid event")
@@ -69,17 +70,15 @@ def decode(raw):
             mode=mode,phase=phase,active_flags=flags))
     if pre:record(0,0,"before_stop")
     if pre>1:record(pre-1,1,"before_stop")
-    for n in list(range(min(post,1)))+list(range(max(1,post-2),post)):
-        record(n,2 if n==0 else 3+(n-1)%2,"after_stop")
-    first,last=raw[88:96],raw[96:104]
+    if post:record(0,2,"after_stop")
+    if post>1:record(post-1,3,"after_stop")
     return dict(status="valid",before_stop_count=pre,after_stop_count=post,
-        omitted_movement_records=max(0,pre-2)+max(0,post-3),rx_dispatches=rx_count,
+        omitted_movement_records=max(0,pre-2)+max(0,post-2),rx_dispatches=rx_count,
         post_headers_by_length=dict(zip(("14","16","18"),headers)),orphan_headers=orphan,
         post_precise=exact,post_endpoint=search,post_other=other,post_with_staged_reply=stage_total,
         post_no_staged_reply=post-stage_total,
-        endpoint_position=ep_pos,endpoint_target=ep_target,final_position=stop_pos,final_target=stop_target,
-        idle_service_ticks=idle,post_service_ticks=struct.unpack_from("<I",raw,112)[0],invalid_feedback_ticks=struct.unpack_from("<I",raw,116)[0],periodic_calls=periodic,
-        first_periodic_prefix=first.hex() if periodic else None,last_periodic_prefix=last.hex() if periodic else None,
+        marker_position=ep_pos,marker_target=ep_target,
+        idle_service_ticks=idle,post_service_ticks=struct.unpack_from("<I",raw,88)[0],invalid_feedback_ticks=struct.unpack_from("<I",raw,92)[0],periodic_calls=periodic,
         events=retained)
 def main():
     p=argparse.ArgumentParser(description=__doc__)

@@ -7,8 +7,8 @@
 #define B (RAM+0x1000)
 #define RX (RAM+0x988)
 #define M (RAM+0x748)
-#define LOG 0xfdc0u
-#define SIZE 320u
+#define LOG 0xfe00u
+#define SIZE 256u
 #define RESYNC U8(B+SIZE)
 #define MODE (RAM+0x831)
 struct event {
@@ -18,11 +18,10 @@ struct event {
 };
 struct capture {
  uint32_t magic,version,armed,hash,done,pre,post,rx_count,periodic_count,
-          headers[3],orphan,stage_total,idle,next,slot,post_exact,post_search,post_other;
- uint16_t ep_pos,ep_target,stop_pos,stop_target;
- uint8_t first_report[8],last_report[8];
+          headers[3],orphan,stage_total,idle,next,slot,post_exact,post_search;
+ uint16_t ep_pos,ep_target;
  uint32_t header_stage,reserved[3];
- struct event events[5];
+ struct event events[4];
 };
 _Static_assert(sizeof(struct event)==40,"event");
 _Static_assert(sizeof(struct capture)==SIZE,"capture");
@@ -55,10 +54,9 @@ __attribute__((used,section(".text.rx"))) void trace_rx(void){
    else{
     n=T->post++;
     if(n==0)slot=2;
-    else{unsigned ring=T->reserved[0];slot=3+ring;T->reserved[0]=ring^1;}
+    else slot=3;
     if(previous==16)T->post_exact++;
     else if(previous==18)T->post_search++;
-    else T->post_other++;
    }
    volatile struct event *e=&T->events[slot];
    e->rawlen=previous;e->mode=U8(MODE);e->pos=U32(M+12);
@@ -88,8 +86,7 @@ __attribute__((used,section(".text.stage"))) unsigned trace_stage(unsigned tx,un
 }
 __attribute__((used,section(".text.periodic"))) int trace_periodic(unsigned a,const uint8_t *p,unsigned n){
  if(T->armed==2&&!T->done&&n==42){
-  if(!T->periodic_count)copy(T->first_report,p,8);
-  copy(T->last_report,p,8);T->periodic_count++;
+  T->periodic_count++;
  }
  return ((int(*)(unsigned,const uint8_t*,unsigned))0x69f9)(a,p,n);
 }
@@ -130,7 +127,7 @@ __attribute__((used,section(".text.service"))) void trace_service(void){
  T->done=1;
  if(U32(RAM+0xc0c)!=0x41004000u || (U32(0x41004008)&0x7ffff)!=0x30800 || !(U16(0x41004020)&0x80))return;
  for(unsigned i=0;i<SIZE;i+=4)if(U32(LOG+i)!=0xffffffffu)return;
- T->stop_pos=pos;T->stop_target=target;T->magic=0x374d5a54;
+ T->magic=0x374d5a54;
  uint32_t h=2166136261u;
  for(unsigned i=0;i<SIZE/4;i++)if(i!=3)h=(h^U32(B+4*i))*16777619u;
  T->hash=h;
