@@ -1,0 +1,50 @@
+name: Early Arrival 2.0 qualification
+on:
+  pull_request:
+    branches: [nikon-protocol-research]
+    paths: ['early2/**', 'release/early2*.json', 'upper_probe/**', '.github/workflows/early2.yml', 'src/feedback_guard.h', 'firmware.py', 'dock.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e6ad9766d1c6689f368e1b6e8b986bd800f10f3
+          path: reference
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f772d3812546a2c393fb59fd37dacc0cc0597fa9
+          path: private-inputs
+          sparse-checkout: specimens
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify specimens
+        working-directory: private-inputs/specimens
+        run: sha256sum --check SHA256SUMS
+      - name: Replay pinned firmware, installer, rollback and baseline regressions
+        run: |
+          p=private-inputs/specimens
+          python early2/test_candidate.py "$p" reference release/early2.json
+          python early2/test_management.py "$p"
+          python tests/test_feedback_guard.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin" reference release/feedback-guard.json
+      - name: Verify toolchain and reproduce both manifests
+        run: |
+          tool=llvm-mingw-20261020-ucrt-ubuntu-22.04-x86_64
+          curl --fail --location --retry 2 -o "$RUNNER_TEMP/tool.tar.xz" "https://github.com/mstorsjo/llvm-mingw/releases/download/20261020/$tool.tar.xz"
+          echo "55064b60b991a1e1e8090b8c2f84e82b22cfe5903d12c159d65064cf5e8ae335  $RUNNER_TEMP/tool.tar.xz" | sha256sum -c -
+          tar -xf "$RUNNER_TEMP/tool.tar.xz" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/$tool/bin:$PATH"
+          python early2/build_candidate.py private-inputs/specimens /tmp/early2.json
+          python early2/build_candidate.py private-inputs/specimens /tmp/early2-clear.json --maintenance
+          cmp /tmp/early2.json release/early2.json
+          cmp /tmp/early2-clear.json release/early2-clear.json
