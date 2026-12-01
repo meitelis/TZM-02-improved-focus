@@ -2,7 +2,7 @@ name: Full flash read-only audit
 on:
   push:
     branches: [nikon-protocol-research]
-    paths: ['research/full_flash_audit.py','research/test_full_flash_audit.py','.github/workflows/full-flash-audit.yml']
+    paths: ['research/full_flash_audit.py','research/test_full_flash_audit.py','research/read_nvm_config.py','research/test_nvm_config.py','.github/workflows/full-flash-audit.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,3 +17,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python research/test_full_flash_audit.py
+      - run: python research/test_nvm_config.py
