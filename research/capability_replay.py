@@ -8,6 +8,85 @@ FRAMES={
     0x10:bytes.fromhex("5505000003300101008000000000feffffff0024831d4900000000e9"),
     0x11:bytes.fromhex("554d6f756e7420416461707465722046545a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004e494b4f4e00000024")
 }
+
+def identity_counterfactual(model,lens_kind,parsers,getter,bank,src,call,write,cpu,kind):
+    """Separate name/vendor, capability bits, and externally seeded kind.
+
+    These are synthetic name substitutions, not genuine native lens frames.
+    The local parser/getter test cannot prove full startup classification.
+    """
+    from capability_audit import predicted
+    selector=bank+4
+    obj_id=1 if lens_kind==1 else 11
+    name_off=0x12 if lens_kind==1 else 0x76
+    identities=((b"Mount Adapter FTZ",b"NIKON"),
+                (b"NIKKOR Z 50mm f/1.4",b"NIKON"),
+                (b"Mount Adapter FTZ",b"OTHER"),
+                (b"Unclassified",b"OTHER"))
+    total=0
+    kind_bytes=struct.pack("<I",lens_kind)
+    def frame_with_identity(name,vendor):
+        p=bytearray(FRAMES[0x11])
+        p[1:65]=name.ljust(64,b"\0")
+        p[65:70]=vendor
+        p[-1]=-sum(p[:-1])&255
+        verify_frame(p,74)
+        return p
+    try:
+        for enabled in (0,1):
+            caps=bytearray(FRAMES[0x10])
+            caps[9]=(caps[9]&0x7f)|(enabled<<7)
+            caps[-1]=-sum(caps[:-1])&255
+            verify_frame(caps,28)
+            for name,vendor in identities:
+                for order in ((0x10,0x11),(0x11,0x10)):
+                    write(selector,struct.pack("<I",0))
+                    inactive=call(getter,obj_id)
+                    active=call(getter+0x39c,obj_id)
+                    assert inactive and active and inactive!=active
+                    before=bytes(cpu.mem_read(active,0xc0))
+                    frames={0x10:caps,0x11:frame_with_identity(name,vendor)}
+                    for op in order:
+                        write(src,frames[op]);call(parsers[op],src)
+                        assert bytes(cpu.mem_read(kind,4))==kind_bytes
+                        assert bytes(cpu.mem_read(active,0xc0))==before
+                    write(selector,struct.pack("<I",1))
+                    assert call(getter+0x39c,obj_id)==inactive
+                    expected=predicted(caps)
+                    actual={i:call(getter+0x14ec,i) for i in expected}
+                    assert actual==expected,(model,lens_kind,name,order,actual,expected)
+                    assert bytes(cpu.mem_read(inactive+name_off,64))==name.ljust(64,b"\0")
+                    assert bytes(cpu.mem_read(inactive+name_off+64,5))==vendor
+                    assert bytes(cpu.mem_read(kind,4))==kind_bytes
+                    total+=1
+    finally:
+        write(kind,kind_bytes)
+        write(selector,struct.pack("<I",0))
+        for op in (0x10,0x11):
+            write(src,FRAMES[op]);call(parsers[op],src)
+        write(selector,struct.pack("<I",1))
+    print("IDENT_NAME_KIND_SEPARATION_PASS",model,lens_kind,total,
+          "synthetic names/vendor, flag24, parser orders; local only",flush=True)
+
+
+def kind_reference_candidates(data,model,kind):
+    """Find exact MOVZ/MOVK materializations of the seeded kind address.
+
+    This inventory includes data false positives and excludes other
+    addressing modes and aliases. It is not a classification call graph.
+    """
+    import numpy as np
+    from capstone import Cs,CS_ARCH_ARM64,CS_MODE_ARM
+    from body_xrefs import movwide_refs,dump
+    words=np.frombuffer(data[:len(data)//4*4],dtype="<u4")
+    sites=movwide_refs(words,kind)
+    md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
+    print("IDENT_KIND_MOVWIDE_REFS",model,hex(kind),len(sites),
+          json.dumps([hex(p) for p in sites]),flush=True)
+    for p in sites[:80]:
+        dump(md,data,max(BASE,p-32),min(BASE+len(data),p+100),
+             model+" kind-address candidate "+hex(p))
+
 def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
     off=table-delta-BASE
     parsers={struct.unpack_from("<H",data,off+i*48)[0]:struct.unpack_from("<Q",data,off+i*48+32)[0] for i in (0,1)}
@@ -73,6 +152,7 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
         assert vals=={i:(1 if i==24 else 128 if i==51 else 0) for i in ids},(model,lens_kind,vals)
         sweep(model,lens_kind,FRAMES[0x10],parsers[0x10],getter,bank,src,call,write,cpu)
         counter_replay(data,model,lens_kind,FRAMES[0x10],parsers[0x10],getter,bank,src,call,write,cpu,BASE)
+        identity_counterfactual(model,lens_kind,parsers,getter,bank,src,call,write,cpu,kind)
         print("IDENT_BODY_FIELDS",model,lens_kind,json.dumps(vals),flush=True)
         # The separate selector must not switch object 9 movement banks.
         write(bank+4,struct.pack("<I",0))
@@ -82,4 +162,5 @@ def replay(data,model,getter,delta,table,field,call,write,cpu,kind,bank,src):
         write(bank+4,struct.pack("<I",1))
         assert call(getter+0x39c,obj_id)==obj
         write(bank,struct.pack("<II",0,0))
+    kind_reference_candidates(data,model,kind)
     print("IDENT_BODY_REPLAY_PASS",model,flush=True)
