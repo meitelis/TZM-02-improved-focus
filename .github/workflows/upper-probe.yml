@@ -47,3 +47,19 @@ jobs:
         with:
           name: upper-probe-manifest
           path: /tmp/upper-probe.json
+      - name: Pinned release and full-read installer qualification
+        if: ${{ hashFiles('release/upper-probe.json') != '' }}
+        run: |
+          p=private-inputs/specimens
+          python - <<'PY'
+          import json,sys
+          from pathlib import Path
+          sys.path.insert(0,"upper_probe")
+          from build import base_images
+          assert json.loads(Path("/tmp/upper-probe.json").read_text())==json.loads(Path("release/upper-probe.json").read_text())
+          p=Path("private-inputs/specimens")
+          _,_,full=base_images(p/"TZM02-backup-20261126-165713",p/"TZM-02-VER-1-3-0.bin")
+          Path("/tmp/owner-full.bin").write_bytes(full)
+          print("PASS byte-exact release, full owner hash reproduced")
+          PY
+          python upper_probe/test_installer.py "$p/TZM02-backup-20261126-165713" "$p/TZM-02-VER-1-3-0.bin" /tmp/owner-full.bin
