@@ -33,6 +33,7 @@ def run(backup,stock,reference):
             self.mem_write(NVM+8,(0x30800).to_bytes(4,"little"))
             self.mem_write(NVM+0x14,b"\x01");self.mem_write(NVM+0x20,b"\xff\xff")
         def _wr(self,a,n,v):
+            v&=(1<<(8*n))-1  # actual STRH truncates the CPU register to 16 bits
             if a<0x20000:
                 # The actual page routine writes halfwords to flash-mapped
                 # page-buffer addresses. Do not silently let it touch other rows.
