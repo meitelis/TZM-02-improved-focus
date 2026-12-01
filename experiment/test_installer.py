@@ -9,6 +9,9 @@ import install_experiment as inst
 backup,stock,reference=(Path(p).resolve() for p in sys.argv[1:])
 prefix,known,image,legacy=inst.load(backup,stock)
 sys.path.insert(0,str(reference.resolve()/"trace"))
+# Same pinned reference import chain as test_trace.py; it establishes
+# the historic helper module paths before the dock fixture is loaded.
+import test_marker
 from test_relocated_install import Dock
 from persistent import build as old_build
 import persistent_endpoint,persistent_marker,persistent_failure,persistent_recovery
