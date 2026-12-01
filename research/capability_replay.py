@@ -133,7 +133,7 @@ def classification_replay(data,model,getter,src,call,write,cpu,kind):
         raw|=value<<shift
     assert raw>0xa00000000 and call(provider)==raw
     old=bytes(cpu.mem_read(kind,4))
-    write(raw,b"\\0"*28)
+    write(raw,bytes(28))
     try:
         for initial in (1,2):
             for value in range(256):
@@ -146,7 +146,7 @@ def classification_replay(data,model,getter,src,call,write,cpu,kind):
                 assert bytes(cpu.mem_read(kind,4))==struct.pack("<I",2-(value>>7)),(model,value,initial)
                 assert bytes(cpu.mem_read(raw,28))==p
     finally:
-        write(raw,b"\\0"*28)
+        write(raw,bytes(28))
         write(kind,old)
     print("IDENT_CLASSIFIER_REPLAY_PASS",model,hex(entry),hex(setter),hex(raw),
           "512 cases; actual provider and setter; synthetic RX bytes",flush=True)
