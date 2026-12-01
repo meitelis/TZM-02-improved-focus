@@ -9,6 +9,8 @@ from install import DEFAULT_BACKUP, DEFAULT_STOCK
 sys.path.insert(0, str(ROOT/"upper_probe"))
 from install_probe import load as load_probe, read_all
 from build_probe import EXPECTED
+sys.path.insert(0,str(ROOT/"clean"))
+from build_clean import apply as apply_clean
 
 BUNDLES = {"early2": ("early2.json","4d28fe187f96e7bbbd8bd6dc506ee428c6e615bed883ada5086e41e9313953ea"),
            "clear": ("early2-clear.json","d3b9937608c02fe523e1bdecfb58a6cd4e94dd913ade685cc245c94ebf420ecd")}
@@ -28,6 +30,13 @@ def load(backup, stock, original):
         image=apply(images,spec,maintenance=name=="clear")
         if dock.digest(image)!=digest or spec["image_sha256"]!=digest:
             raise ValueError("pinned patch digest mismatch")
+        images[name]=image
+    clean_spec=json.loads((ROOT/"release"/"early2-clean.json").read_text())
+    for name,custom,digest in (("clean",False,"8b7551cf338769f1668c76beba9cc2886cf02840bfb47643f069bb3e82f7b7de"),
+                               ("clean-custom",True,"0e64e88334dfa372b5f943257ba89c8b6752b7caa45f46d11b7873a3c3c3db32")):
+        image=apply_clean(images["stock"],clean_spec,custom)
+        if dock.digest(image)!=digest or clean_spec["custom_sha256" if custom else "image_sha256"]!=digest:
+            raise ValueError("pinned clean image digest mismatch")
         images[name]=image
     del images["v2"]
     _, probes, _ = load_probe(backup, stock, original)
@@ -56,15 +65,17 @@ def classify(live, original, images):
 
 def choose(name, journal, action):
     empty=journal==b"\xff"*SIZE
+    if action in ("install-clean","install-clean-stock-profiles") and (name in ("probe-write","probe-clear","early2","clean","clean-custom") or empty):
+        return "clean-custom" if action=="install-clean" else "clean"
     if name in ("probe-write","probe-clear"):
         if action=="install":
             return "early2"
         raise ValueError("use --install for a direct upgrade from the recognized probe")
-    if action=="install" and name in ("stock","early-arrival","early2","clear") and (name=="early2" or empty):
+    if action=="install" and name in ("stock","early-arrival","early2","clear","clean","clean-custom") and (name in ("early2","clean","clean-custom") or empty):
         return "early2"
-    if action=="reinstall" and name=="early2":
-        return "early2"
-    if action=="clear" and name=="early2" and not empty:
+    if action=="reinstall" and name in ("early2","clean","clean-custom"):
+        return name
+    if action=="clear" and name in ("early2","clean","clean-custom") and not empty:
         return "clear"
     if empty and action in ("restore-early-arrival","restore-stock"):
         return "early-arrival" if action=="restore-early-arrival" else "stock"
@@ -83,7 +94,7 @@ def main():
     p.add_argument("--backup",type=Path,default=DEFAULT_BACKUP)
     p.add_argument("--stock",type=Path,default=DEFAULT_STOCK)
     g=p.add_mutually_exclusive_group()
-    for flag in ("install","reinstall","restore-early-arrival","restore-stock","check-image"):
+    for flag in ("install","install-clean","install-clean-stock-profiles","reinstall","restore-early-arrival","restore-stock","check-image"):
         g.add_argument("--"+flag,dest="action",action="store_const",const=flag)
     g.add_argument("--extract",type=Path,metavar="NEW_BIN")
     g.add_argument("--stage-clear",type=Path,metavar="NEW_BACKUP_BIN")
@@ -92,7 +103,7 @@ def main():
     original=a.dump.read_bytes()
     prefix,images=load(a.backup,a.stock,original)
     if a.action=="check-image":
-        print("PASS offline baseline and both pinned payloads",dock.digest(images["early2"]))
+        print("PASS offline baseline and pinned payloads; clean custom",dock.digest(images["clean-custom"]))
         return
     import usb.util
     dev=dock.cold_dock()
