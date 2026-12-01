@@ -66,7 +66,7 @@ assert all(e["staged_length"]==6 and e["staging_calls_minimum"]==1 for e in resu
 assert result["events"][1]["staged_reply"]=="55000d00009e"
 assert result["events"][-1]["staged_reply"]=="55000b0000a0"
 assert result["periodic_calls"]==11 and result["marker_position"]==6653
-assert len(b.ops)==5 and not a.ops
+assert b.ops==[("erase",LOG)]+[("page",a) for a in range(LOG,END,64)] and not a.ops
 both(service);assert len(b.ops)==5
 print("EXPERIMENT_RECOVERY_PASS",json.dumps(result),flush=True)
 # No recovery: capture must persist even with no subsequent commands.
@@ -125,6 +125,8 @@ m.at(2115);m.refresh();m.put(0x2000082c,1)
 service(m)
 r=capture(m)
 assert r["status"]=="valid" and r["invalid_feedback_ticks"]==1
+assert r["first_invalid_encoder_raw_reference"]==(8190,10000)
+assert m.ops==[("erase",LOG)]+[("page",a) for a in range(LOG,END,64)]
 assert not m.get(RAM+SIZE)
 print("EXPERIMENT_INVALID_SERVICE_PASS",json.dumps(r),flush=True)
 # Exact mock updater writes and full rollback.

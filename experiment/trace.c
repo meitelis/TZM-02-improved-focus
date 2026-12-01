@@ -9,6 +9,7 @@
 #define M (RAM+0x748)
 #define LOG 0xfe00u
 #define SIZE 256u
+_Static_assert(LOG%256u==0 && SIZE%256u==0,"isolated erase row");
 #define RESYNC U8(B+SIZE)
 #define MODE (RAM+0x831)
 struct event {
@@ -104,6 +105,7 @@ __attribute__((used,section(".text.service"))) void trace_service(void){
    U32(RAM+0x780)=0;U32(RAM+0x784)=0;U32(RAM+0x788)=0;U32(RAM+0x7a8)=0;
    U16(M+16)=0;RESYNC=1;
    if(!T->done){
+    if(!T->reserved[2])T->reserved[0]=raw|(ref<<16);
     T->reserved[2]++;
     if(T->armed<2){T->version=2;T->armed=2;T->ep_pos=U32(M+12);T->ep_target=U16(M+20);}
    }

@@ -10,6 +10,7 @@ LOG=0xfe00
 END=0xff00
 SIZE=END-LOG
 RAM=0x20001000
+assert LOG%256==0 and SIZE%256==0 and END==dock.ROW_END
 SYMBOLS=("trace_rx","trace_stage","trace_periodic","trace_service")
 # Actual stock PC-relative loads followed by BLX r3 verified in recorder_sites.
 # The separate initialization literal 0x88f4 is intentionally untouched.
@@ -72,7 +73,9 @@ def decode(raw):
     if pre>1:record(pre-1,1,"before_stop")
     if post:record(0,2,"after_stop")
     if post>1:record(post-1,3,"after_stop")
-    return dict(status="valid",before_stop_count=pre,after_stop_count=post,
+    invalid=struct.unpack_from("<I",raw,92)[0]
+    first_invalid=struct.unpack_from("<2H",raw,84) if invalid else None
+    return dict(status="valid",first_invalid_encoder_raw_reference=first_invalid,before_stop_count=pre,after_stop_count=post,
         omitted_movement_records=max(0,pre-2)+max(0,post-2),rx_dispatches=rx_count,
         post_headers_by_length=dict(zip(("14","16","18"),headers)),orphan_headers=orphan,
         post_precise=exact,post_endpoint=search,post_other=other,post_with_staged_reply=stage_total,
