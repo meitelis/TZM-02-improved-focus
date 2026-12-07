@@ -25,3 +25,15 @@ Do not install unless the exact release manifest is checked in and the candidate
 ## New Arrival 3.0
 
 The second run on the predecessor branch wrote a valid first row but left cursor zero and the failed latch set despite an idle gate. The revised test models the NVM STATUS write-one-to-clear semantics, as in the earlier register-level qualification, and checks that the first successful write advances the cursor and clears the failure latch. This is a fixture correction under test; the firmware code itself has not changed. Installation remains blocked until source and installer qualification pass and a pinned release manifest is committed.
+
+## Qualified hardware-test release — 2026-12-07
+
+[Qualification 47789496534](https://github.com/meitelis/TZM-02-improved-focus/actions/runs/47789496534) passed startup staging, persistent row advance, low-light endpoint and selected-target parity, bidirectional crossing/coast/stable-sample and retarget parity, NVM guards, and full-size mock-dock installation/extraction/rollback. The status W1C model correction resolves the earlier repeated-write test failure. The firmware payload is unchanged from the first build. Application SHA-256: `3cd5588c89034a04a3ce0fcdc989687fa3451490735b0adfcc51d99d3e14d86c`. This is a logging-enabled hardware-test candidate, not an optically validated improvement over Clean.
+
+From the existing PowerShell checkout:
+
+```powershell
+cd "$env:USERPROFILE\Desktop\TZM02-Flash-Audit"; git fetch origin new-arrival-3.0; if($LASTEXITCODE -ne 0){throw 'Fetch failed'}; git switch --detach FETCH_HEAD; if($LASTEXITCODE -ne 0){throw 'Checkout failed'}; py negotiation\manage_negotiation.py --dump "$env:USERPROFILE\Desktop\TZM02-FullFlash\flash-128k.bin" --install
+```
+
+Type INSTALL and require PASS full physical readback: negotiation before mounting. For log extraction use --extract with a new filename; return to Clean using --restore-clean. Leave the powered camera idle between test series so the pending row can save. Do not mount if full readback fails.
