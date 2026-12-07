@@ -17,3 +17,7 @@ Rows use a new magic, a checksum and the existing 32 KiB journal at 0x14000..0x1
 ## Release gate
 
 Do not install unless the exact release manifest is checked in and the candidate's source and mock-installer workflow passes. The installer uses the pinned original full backup and recognized 2.0 images; verifies all 128 KiB before/after, including protected flash and the journal. Return to clean-custom using the same installer without erasing the journal. No Nikon body firmware is modified.
+
+## Qualification history — 2026-12-07
+
+[Initial run 47788257905](https://github.com/meitelis/TZM-02-improved-focus/actions/runs/47788257905) verified the pinned specimens and built the candidate (application SHA-256 `3cd5588c89034a04a3ce0fcdc989687fa3451490735b0adfcc51d99d3e14d86c`). The five startup snapshots, exact stock staged replies and first journal row passed. The second motion row did not appear in the model. The fixture had explicitly closed the communication gate for the first flush and did not explicitly reopen it before the second session. The next test reopens the gate and adds pending-row and post-flush diagnostics; this is a hypothesis, not a proven explanation of the failure. Mock-dock qualification now runs against the freshly built manifest rather than waiting for a release file. No flashable bundle is published until both tests pass. No physical or optical validation has occurred.

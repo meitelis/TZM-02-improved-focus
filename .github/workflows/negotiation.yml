@@ -41,8 +41,8 @@ jobs:
           python negotiation/build_negotiation.py private-inputs/specimens /tmp/negotiation.json
       - name: Compare stock staging and clean motor behavior
         run: python negotiation/test_negotiation.py private-inputs/specimens reference /tmp/negotiation.json
-      - name: Verify pinned bundle and mock installer
+      - name: Qualify mock installer against freshly built manifest
+        run: python negotiation/test_management.py private-inputs/specimens /tmp/negotiation.json
+      - name: Verify pinned bundle
         if: ${{ hashFiles('release/negotiation.json') != '' }}
-        run: |
-          cmp /tmp/negotiation.json release/negotiation.json
-          python negotiation/test_management.py private-inputs/specimens
+        run: cmp /tmp/negotiation.json release/negotiation.json

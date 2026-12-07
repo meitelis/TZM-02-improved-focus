@@ -86,13 +86,23 @@ def run(specimens,reference,manifest):
     print("PASS actual stock startup staging parity and persistent prefix/length/flag capture")
     # Keep real captured mode and endpoint request prefixes. These are not a full
     # wire transcript. Clean and logged code must agree on motion and replies.
-    for m in (a,b):m.exact_mode()
+    # quiet() explicitly closes the model's communication gate; emulate a
+    # fresh powered AF session before replaying another receive sequence.
+    for m in (a,b):
+        m.put(RAM+0x82c,1)
+        m.exact_mode()
     both(lambda m:raw(m,MODE18));both(lambda m:raw(m,EXTEND))
+    assert b.get(RAM+0x1010,2)>=2,("missing pending motion records",b.get(RAM+0x1010,2),
+                                  bytes(b.cpu.mem_read(RAM+0x1104,9)).hex())
     assert a.get(TARGET,2)==b.get(TARGET,2)==6528
     for pos in (2300,2920,3686,4516,5816,6315,6653):
         both(lambda m:m.at(pos));both(lambda m:m.refresh());both(lambda m:m.tick())
     for m in (a,b):m.call(0x8a94);m.quiet()
-    motion=decode(b.journal())[-1]
+    rows=decode(b.journal())
+    assert len(rows)>=2,("motion journal did not flush",rows,b.ops,
+                         b.get(RAM+0x1010,2),bytes(b.cpu.mem_read(RAM+0x1104,9)).hex(),
+                         [b.get(RAM+x) for x in (0x82c,0x765,0x767,0x878,0x879,0x87a)])
+    motion=rows[-1]
     assert motion["status"]=="negotiation" and any(e["rx_snapshot"].startswith(EXTEND.hex()) for e in motion["events"]),motion
     print("PASS captured low-light endpoint and selected target parity")
     for start,after,coast in ((800,1204,1210),(1600,1196,1190)):
