@@ -1,7 +1,7 @@
-name: Early Arrival negotiation logger qualification
+name: New Arrival 3.0 qualification
 on:
   push:
-    branches: [early-arrival-2-negotiation-logging]
+    branches: [new-arrival-3.0]
     paths: ['negotiation/**','release/negotiation.json','.github/workflows/negotiation.yml']
   workflow_dispatch:
 permissions:

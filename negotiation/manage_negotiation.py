@@ -15,7 +15,7 @@ def load(backup,stock,original,bundle=BUNDLE):
     images["negotiation"]=image
     return prefix,images
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
+    p=argparse.ArgumentParser(description="New Arrival 3.0 — guarded installation, extraction and restoration")
     p.add_argument("--dump",type=Path,required=True)
     p.add_argument("--backup",type=Path,default=baseline.DEFAULT_BACKUP)
     p.add_argument("--stock",type=Path,default=baseline.DEFAULT_STOCK)

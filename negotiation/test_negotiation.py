@@ -28,6 +28,14 @@ def run(specimens,reference,manifest):
             super().__init__(img,initial=pos,calibration=cal)
             self.cpu.mem_map(START,0xc000)
             self.cpu.mem_write(START,b"\xff"*0xc000)
+            # The stock NVM HAL clears STATUS error bits with write-one-to-clear.
+            # The generic Thumb RAM model otherwise incorrectly sets them.
+            original_write=self.cpu._wr
+            def write(addr,n,value):
+                if addr==0x41004018 and n==2:
+                    value=self.cpu._rd(addr,2)&~(value&0xffff)
+                return original_write(addr,n,value)
+            self.cpu._wr=write
             self.exact_mode()
         def service(self):
             self.cpu.reg_write(UC_ARM_REG_SP,STACK);self.cpu.reg_write(UC_ARM_REG_LR,RETURN|1)
@@ -83,6 +91,7 @@ def run(specimens,reference,manifest):
         assert e["staged_length"]==len(reply) and e["staged_prefix"]==reply[:14].hex(),(e,reply.hex())
     assert row["events"][0]["staged_prefix"][18:20]=="80"
     assert b.ops==[START,START,START+64,START+128,START+192]
+    assert b.get(RAM+0x1104,2)==1 and b.get(RAM+0x110a)==0, ("first commit failed", b.get(0x41004018,2), bytes(b.cpu.mem_read(RAM+0x1104,9)).hex())
     print("PASS actual stock startup staging parity and persistent prefix/length/flag capture")
     # Keep real captured mode and endpoint request prefixes. These are not a full
     # wire transcript. Clean and logged code must agree on motion and replies.
