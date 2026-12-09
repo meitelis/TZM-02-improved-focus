@@ -60,6 +60,19 @@ def run(specimens,manifest):
             except ValueError:pass
             else:raise AssertionError(f"altered protected/image byte accepted {offset:#x}")
             assert d.writes==0
+        for rows in (journal, b"\x00"*manager.SIZE):
+            d=Dock(image("negotiation",rows))
+            invoke(d,"--install-31",answer="cancel")
+            assert d.writes==0
+            invoke(d,"--install-31",answer="INSTALL 31")
+            assert d.writes==701 and bytes(d.flash)==image("new-arrival-31",rows)
+            invoke(d,"--install-31")
+            assert d.writes==701
+            invoke(d,"--restore-clean",answer="RESTORE CLEAN")
+            assert d.writes==1402 and bytes(d.flash)==image("clean-custom",rows)
+        d=Dock(image("new-arrival-31",journal))
+        invoke(d,"--install",answer="INSTALL")
+        assert d.writes==701 and bytes(d.flash)==image("negotiation",journal)
         d=Dock(image("clean-custom",b"\x00"*manager.SIZE))
         try:invoke(d,"--install")
         except ValueError:pass

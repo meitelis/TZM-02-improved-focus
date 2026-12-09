@@ -14,18 +14,6 @@ Five selected startup queries (0010, 0074, 0076, 0020, 0015) are captured at mos
 
 Rows use a new magic, a checksum and the existing 32 KiB journal at 0x14000..0x1bfff. No overwrite of occupied rows; preserve previous logs. Save only after an observed open gate, motor idle, quiet service, and verified NVM geometry/lock/readiness. Uncommitted records are lost on power-off. A quiet window is not guaranteed. Physical timing/optical behavior and safe flash writes require owner validation.
 
-## Release gate
-
-Do not install unless the exact release manifest is checked in and the candidate's source and mock-installer workflow passes. The installer uses the pinned original full backup and recognized 2.0 images; verifies all 128 KiB before/after, including protected flash and the journal. Return to clean-custom using the same installer without erasing the journal. No Nikon body firmware is modified.
-
-## Qualification history — 2026-12-07
-
-[Initial run 47788257905](https://github.com/meitelis/TZM-02-improved-focus/actions/runs/47788257905) verified the pinned specimens and built the candidate (application SHA-256 `3cd5588c89034a04a3ce0fcdc989687fa3451490735b0adfcc51d99d3e14d86c`). The five startup snapshots, exact stock staged replies and first journal row passed. The second motion row did not appear in the model. The fixture had explicitly closed the communication gate for the first flush and did not explicitly reopen it before the second session. The next test reopens the gate and adds pending-row and post-flush diagnostics; this is a hypothesis, not a proven explanation of the failure. Mock-dock qualification now runs against the freshly built manifest rather than waiting for a release file. No flashable bundle is published until both tests pass. No physical or optical validation has occurred.
-
-## New Arrival 3.0
-
-The second run on the predecessor branch wrote a valid first row but left cursor zero and the failed latch set despite an idle gate. The revised test models the NVM STATUS write-one-to-clear semantics, as in the earlier register-level qualification, and checks that the first successful write advances the cursor and clears the failure latch. This is a fixture correction under test; the firmware code itself has not changed. Installation remains blocked until source and installer qualification pass and a pinned release manifest is committed.
-
 ## Qualified hardware-test release — 2026-12-07
 
 [Qualification 47789496534](https://github.com/meitelis/TZM-02-improved-focus/actions/runs/47789496534) passed startup staging, persistent row advance, low-light endpoint and selected-target parity, bidirectional crossing/coast/stable-sample and retarget parity, NVM guards, and full-size mock-dock installation/extraction/rollback. The status W1C model correction resolves the earlier repeated-write test failure. The firmware payload is unchanged from the first build. Application SHA-256: `3cd5588c89034a04a3ce0fcdc989687fa3451490735b0adfcc51d99d3e14d86c`. This is a logging-enabled hardware-test candidate, not an optically validated improvement over Clean.

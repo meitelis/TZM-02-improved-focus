@@ -34,12 +34,15 @@ def apply(stock,spec,custom=False):
     if custom:
         firmware.replace(out,FOCAL_ADDRESS,firmware.word(750),firmware.word(580))
     return bytes(out)
-def compile_code():
+def compile_code(new_arrival=False):
     with tempfile.TemporaryDirectory() as td:
-        def run(*cmd):return subprocess.check_output(cmd,cwd=td,text=True)
+        def run(program,*args):
+            if sys.platform=="win32": program+=".exe"
+            return subprocess.check_output([program,*args],cwd=td,text=True)
         run("clang","--target=arm-none-eabi","-mcpu=cortex-m0plus","-mthumb","-Oz",
             "-ffreestanding","-fno-builtin","-fomit-frame-pointer","-fno-stack-protector",
             "-fno-unwind-tables","-Wall","-Wextra","-Werror","-c",
+            *(["-DNEW_ARRIVAL_31"] if new_arrival else []),
             str(ROOT/"clean/control.c"),"-o","control.o")
         run("ld.lld","--no-undefined","-T",str(ROOT/"clean/control.ld"),"control.o","-o","control.elf")
         run("llvm-objcopy","-O","binary","--only-section=.text","control.elf","control.bin")
@@ -51,9 +54,10 @@ def compile_code():
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("specimens",type=Path);p.add_argument("manifest",type=Path)
+    p.add_argument("--new-arrival-31",action="store_true",help="build the 3.1 settling candidate")
     a=p.parse_args()
     _,images=firmware.images(a.specimens/"TZM02-backup-20261126-165713",a.specimens/"TZM-02-VER-1-3-0.bin")
-    spec=compile_code()
+    spec=compile_code(a.new_arrival_31)
     spec["image_sha256"]=dock.digest(apply(images["stock"],spec))
     spec["custom_sha256"]=dock.digest(apply(images["stock"],spec,True))
     a.manifest.write_text(json.dumps(spec,indent=2)+"\n")

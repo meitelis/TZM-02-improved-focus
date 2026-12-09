@@ -1,8 +1,8 @@
-name: New Arrival 3.0 qualification
+name: New Arrival firmware qualification
 on:
   push:
-    branches: [new-arrival-3.0]
-    paths: ['negotiation/**','release/negotiation.json','.github/workflows/negotiation.yml']
+    branches: [new-arrival-3.0, fix/new-arrival-focus-stall]
+    paths: ['negotiation/**','clean/**','release/**','src/feedback_guard.h','.github/workflows/negotiation.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +39,10 @@ jobs:
           tar -xf "$RUNNER_TEMP/tool.tar.xz" -C "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP/$tool/bin:$PATH"
           python negotiation/build_negotiation.py private-inputs/specimens /tmp/negotiation.json
+          python clean/build_clean.py --new-arrival-31 private-inputs/specimens /tmp/new-arrival-31.json
+          cmp /tmp/new-arrival-31.json release/new-arrival-31.json
+      - name: Replay service stall and encoder settling
+        run: python negotiation/test_stall.py private-inputs/specimens reference
       - name: Compare stock staging and clean motor behavior
         run: python negotiation/test_negotiation.py private-inputs/specimens reference /tmp/negotiation.json
       - name: Qualify mock installer against freshly built manifest

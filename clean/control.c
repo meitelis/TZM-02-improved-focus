@@ -81,12 +81,27 @@ unsigned arrival(void)
 {
     if (!usable()) return 0;
     if (SETTLING && !active()) {
+#ifdef NEW_ARRIVAL_31
+        /* Count feedback samples around one fixed anchor. Comparing only to
+         * the previous sample would also accept a slow, continuous coast. */
+        unsigned position=POS;
+        unsigned anchor=PREVIOUS;
+        if (position+1u < anchor || position > anchor+1u) {
+            PREVIOUS=(uint16_t)position;
+            SETTLING=1;
+        } else if (++SETTLING >= 3) {
+            SETTLING=0;
+            LATCH=1;
+            return 1;
+        }
+#else
         if (POS==PREVIOUS) {
             SETTLING=0;
             LATCH=1;
             return 1;
         }
         PREVIOUS=POS;
+#endif
         LATCH=0;
         return 0;
     }
